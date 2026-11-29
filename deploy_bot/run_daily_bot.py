@@ -114,9 +114,27 @@ def bs_call_price(S: float, K: float, T: float, r: float, sigma: float) -> float
     return float(max(S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2), 1e-4))
 
 
+def bs_put_price(S: float, K: float, T: float, r: float, sigma: float) -> float:
+    if T <= 1e-6:
+        return max(K - S, 0.0)
+    sigma = max(sigma + 0.03, 0.08)
+    sqrt_t = np.sqrt(T)
+    d1 = (np.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * sqrt_t)
+    d2 = d1 - sigma * sqrt_t
+    return float(max(K * np.exp(-r * T) * norm.cdf(-d2) - S * norm.cdf(-d1), 1e-4))
+
+
 def strike_for_target_delta(S: float, T: float, r: float, sigma: float, target_delta: float) -> float:
     sigma = max(sigma, 0.05)
     d1 = float(norm.ppf(np.clip(target_delta, 0.05, 0.95)))
+    sqrt_t = np.sqrt(max(T, 1e-4))
+    ln_s_k = d1 * sigma * sqrt_t - (r + 0.5 * sigma * sigma) * T
+    return float(S / np.exp(ln_s_k))
+
+
+def put_strike_for_delta(S: float, T: float, r: float, sigma: float, abs_delta: float) -> float:
+    sigma = max(sigma + 0.03, 0.08)
+    d1 = float(norm.ppf(np.clip(1.0 - abs_delta, 0.05, 0.95)))
     sqrt_t = np.sqrt(max(T, 1e-4))
     ln_s_k = d1 * sigma * sqrt_t - (r + 0.5 * sigma * sigma) * T
     return float(S / np.exp(ln_s_k))
@@ -465,7 +483,7 @@ def check_spy_gate(spy_raw: pd.DataFrame) -> dict:
     }
 
 
-def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], spy_ref: pd.DataFrame, title: str, out_path: Path, is_option: bool) -> None:
+def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], spy_ref: pd.DataFrame, title: str, out_path: Path, is_option: bool, is_put: bool = False) -> None:
     if df_picks.empty:
         return
     sub = df_picks.head(6)
@@ -488,16 +506,21 @@ def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], 
         _draw_chart_overlay(ax, r["chart_pattern"], win_df, x_offset=x_off)
         draw_short_term_markers(ax, raw_store[tk], spy_ref, len(ext_df), lookback_bars=25)
 
-        ax.axhline(float(r["sl_px"]), xmin=0.55, xmax=0.98, color="#d32f2f", ls="--", lw=1.5, zorder=6)
-        ax.axhline(float(r["runner_1_5r"]), xmin=0.55, xmax=0.98, color="#2e7d32", ls="--", lw=1.5, zorder=6)
-        ax.text(len(ext_df) - 1, float(r["sl_px"]), f" SL {r['sl_px']:.1f}", color="#d32f2f", fontsize=7.5, fontweight="bold", va="top", ha="right")
-        ax.text(len(ext_df) - 1, float(r["runner_1_5r"]), f" +1.5R {r['runner_1_5r']:.1f}", color="#2e7d32", fontsize=7.5, fontweight="bold", va="bottom", ha="right")
-
-        res_str = f" | {r['res_tag']}" if str(r.get("res_tag", "-")) != "-" else ""
-        if is_option:
-            sub_line = f"ML(A1): {r['ml_prob']*100:.1f}% | {r['opt_action']} (~USD {r['opt_cost_1c']:.0f}/c){res_str}"
+        if is_put:
+            ax.axhline(float(r["sl_px"]), xmin=0.55, xmax=0.98, color="#d32f2f", ls="--", lw=1.5, zorder=6)
+            ax.text(len(ext_df) - 1, float(r["sl_px"]), f" SL {r['sl_px']:.1f}", color="#d32f2f", fontsize=7.5, fontweight="bold", va="bottom", ha="right")
+            sub_line = f"ML(A1): {r['ml_prob']*100:.1f}% | {r['opt_action']} (~USD {r['opt_cost_1c']:.0f}/c)"
         else:
-            sub_line = f"ML(B2): {r['ml_prob']*100:.1f}% | Core: USD {r['stock_alloc']:.0f} | Trail 2.5x ATR{res_str}"
+            ax.axhline(float(r["sl_px"]), xmin=0.55, xmax=0.98, color="#d32f2f", ls="--", lw=1.5, zorder=6)
+            ax.axhline(float(r["runner_1_5r"]), xmin=0.55, xmax=0.98, color="#2e7d32", ls="--", lw=1.5, zorder=6)
+            ax.text(len(ext_df) - 1, float(r["sl_px"]), f" SL {r['sl_px']:.1f}", color="#d32f2f", fontsize=7.5, fontweight="bold", va="top", ha="right")
+            ax.text(len(ext_df) - 1, float(r["runner_1_5r"]), f" +1.5R {r['runner_1_5r']:.1f}", color="#2e7d32", fontsize=7.5, fontweight="bold", va="bottom", ha="right")
+
+            res_str = f" | {r['res_tag']}" if str(r.get("res_tag", "-")) != "-" else ""
+            if is_option:
+                sub_line = f"ML(A1): {r['ml_prob']*100:.1f}% | {r['opt_action']} (~USD {r['opt_cost_1c']:.0f}/c){res_str}"
+            else:
+                sub_line = f"ML(B2): {r['ml_prob']*100:.1f}% | Core: USD {r['stock_alloc']:.0f} | Trail 2.5x ATR{res_str}"
 
         ax.set_title(
             f"#{int(r.name)+1} {tk} ({r['close']:.1f}) | {r['chart_pattern'].replace('_', ' ').title()} [{r['ma_regime']}]\n{sub_line}",
@@ -517,31 +540,38 @@ def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Daily Plan B+C Smart Hybrid S&P 500 Scanner")
+    parser = argparse.ArgumentParser(description="Final Daily S&P 500 Bot: 85% B2 Stock Core + 15% Profit-Pool Options (CrossTF Calls / SPY-RED Bear Put Spreads)")
     parser.add_argument("--capital", type=float, default=5000.0, help="Total account capital in USD (default: 5000)")
-    parser.add_argument("--core-slots", type=int, default=5, help="Number of stock slots in 70%% Core (default: 5)")
-    parser.add_argument("--opt-slots", type=int, default=2, help="Number of option slots in 30%% Satellite (default: 2)")
-    parser.add_argument("--dte", type=int, default=60, help="Target option DTE in calendar days (default: 60)")
+    parser.add_argument("--core-weight", type=float, default=0.85, help="Stock Core weight (default: 0.85 = 85%% Core / 15%% Option Profit Pool)")
+    parser.add_argument("--core-slots", type=int, default=5, help="Number of stock slots in Stock Core (default: 5)")
+    parser.add_argument("--opt-slots", type=int, default=2, help="Number of option slots in Option Profit Pool (default: 2)")
+    parser.add_argument("--dte", type=int, default=60, help="Target Call option DTE in calendar days (default: 60)")
+    parser.add_argument("--put-dte", type=int, default=45, help="Target Bear Put Spread DTE in calendar days (default: 45)")
     parser.add_argument("--refresh", action="store_true", help="Force download latest daily bars from Yahoo Finance")
     parser.add_argument("--no-plot", action="store_true", help="Skip generating PNG K-line charts")
     args = parser.parse_args()
 
-    core_budget = args.capital * 0.70
-    opt_budget = args.capital * 0.30
+    w_core = float(np.clip(args.core_weight, 0.50, 1.00))
+    w_opt = 1.0 - w_core
+    core_pct = int(round(w_core * 100))
+    opt_pct = int(round(w_opt * 100))
+    core_budget = args.capital * w_core
+    opt_budget = args.capital * w_opt
     stock_slot_usd = core_budget / args.core_slots
-    opt_slot_usd = opt_budget / args.opt_slots
+    opt_slot_usd = opt_budget / args.opt_slots if args.opt_slots > 0 else 0.0
 
     spy_raw, qqq_raw, sp500_data = load_market_data(refresh=args.refresh)
     gate_info = check_spy_gate(spy_raw)
     spy_setup = analyze_index_setup("SPY", spy_raw, spy_raw)
     qqq_setup = analyze_index_setup("QQQ", qqq_raw, spy_raw)
 
-    # Load frozen models: B2 (500-stock ML for 70% Stock Core) & A1 (31-stock ML for 30% Option Satellite)
+    # Load frozen models: B2 (500-stock ML for Stock Core) & A1 (31-stock ML for Option Satellite)
     b2_chart_meta = joblib.load(MODELS_DIR / "sp500_chart_pattern_return_meta.joblib")
     a1_chart_meta = joblib.load(MODELS_DIR / "chart_pattern_return_meta.joblib")
     a1_short_meta = joblib.load(MODELS_DIR / "short_term_return_meta.joblib")
 
     chart_cands = []
+    bear_chart_cands = []
     short_cands = []
     raw_store = {}
 
@@ -575,7 +605,7 @@ def main() -> None:
         tail_5_bull = tail_5[tail_5["short_bias"] == 1]
         recent_short_5d = str(tail_5_bull["short_pattern"].iloc[-1]) if not tail_5_bull.empty else "none"
 
-        # Chart pattern check
+        # Chart pattern check (Bullish for Core/Calls, Bearish for SPY-RED Bear Put Spreads)
         win = raw.iloc[-CHART_WINDOW:]
         c_feats, c_label = extract_window_features_and_label(
             win["High"].to_numpy(dtype=float),
@@ -583,7 +613,8 @@ def main() -> None:
             win["Close"].to_numpy(dtype=float),
             win["Volume"].to_numpy(dtype=float),
         )
-        if c_label != "none" and CHART_PATTERNS.get(c_label, {}).get("bias", 0) == 1:
+        c_bias = CHART_PATTERNS.get(c_label, {}).get("bias", 0) if c_label != "none" else 0
+        if c_bias == 1:
             row = {**c_feats, **{k: float(feat_df[k].iloc[-1]) for k in REGIME_FEATURE_COLS if k in feat_df.columns}}
             sl_px = compute_structural_sl(c_label, "chart_long", last_close, atr14, low_arr, last_idx)
             is_cross_5d = n_short_5d >= 1
@@ -611,6 +642,24 @@ def main() -> None:
             })
             chart_cands.append(row)
             raw_store[t] = raw
+        elif c_bias == -1:
+            b_row = {**c_feats, **{k: float(feat_df[k].iloc[-1]) for k in REGIME_FEATURE_COLS if k in feat_df.columns}}
+            sl_put = last_close * 1.08
+            b_row.update({
+                "ticker": t,
+                "date": raw.index[-1].strftime("%Y-%m-%d"),
+                "chart_pattern": c_label,
+                "chart_bias": -1,
+                "ma_regime": ma_reg,
+                "close": last_close,
+                "atr14": atr14,
+                "est_iv": est_iv,
+                "sl_px": sl_put,
+                "risk_pct": 8.0,
+                "res_tag": "BEAR-BRK" if ma_reg in ("bull_ma", "neutral_ma") else "BEAR-MA",
+            })
+            bear_chart_cands.append(b_row)
+            raw_store[t] = raw
 
         # Short-term pattern check (idle filler)
         if int(s_df["short_bias"].iloc[-1]) == 1:
@@ -627,13 +676,14 @@ def main() -> None:
                 "risk_pct": (last_close - sl_px) / last_close * 100.0,
                 "runner_1_0r": last_close + 1.0 * (last_close - sl_px),
                 "n_short_3d": n_short_3d,
-                "chart_today": c_label if CHART_PATTERNS.get(c_label, {}).get("bias", 0) == 1 else "none",
+                "chart_today": c_label if c_bias == 1 else "none",
             })
             short_cands.append(s_row)
 
-    # --- 1. 70% Stock Core (Model B2: 500-Stock ML, No SPY Gate, with Resonance Badges) ---
+    # --- 1. Stock Core (Model B2: 500-Stock ML, Always Active, with Resonance Badges) ---
     core_df = pd.DataFrame()
     opt_df = pd.DataFrame()
+    put_df = pd.DataFrame()
     if chart_cands:
         cdf_base = pd.DataFrame(chart_cands)
         cdf_base["ml_b2"] = score_ml_probs(cdf_base, b2_chart_meta, "chart_pattern", "chart_bias")
@@ -653,77 +703,108 @@ def main() -> None:
         cdf_b2["stock_alloc"] = stock_slot_usd
         core_df = cdf_b2.sort_values("rank_score", ascending=False).head(8).reset_index(drop=True)
 
-        # --- 2. 30% Option Satellite (Model A1 + Trap Filter + Golden Tie-Break + Plan B+C Smart Switch) ---
-        cdf_a1 = cdf_base[~cdf_base["is_trap"]].copy()
-        if cdf_a1.empty:
-            cdf_a1 = cdf_base.copy()
-        cdf_a1["ml_prob"] = cdf_a1["ml_a1"]
-        cdf_a1["rank_score"] = (
-            cdf_a1["ml_prob"]
-            + 0.15 * cdf_a1["ma_regime"].isin(["neutral_ma", "bear_ma"]).astype(int)
-            + 0.05 * cdf_a1["is_golden"].astype(float)
-        )
-        cdf_a1 = cdf_a1.sort_values("rank_score", ascending=False).reset_index(drop=True)
+        # --- 2A. Call Option Satellite (STRICT [CrossTF]: Chart + Short within 5d, No Trap, Golden Tie-Break) ---
+        cdf_a1 = cdf_base[cdf_base["is_cross_5d"] & (~cdf_base["is_trap"])].copy()
+        if not cdf_a1.empty:
+            cdf_a1["ml_prob"] = cdf_a1["ml_a1"]
+            cdf_a1["rank_score"] = (
+                cdf_a1["ml_prob"]
+                + 0.15 * cdf_a1["ma_regime"].isin(["neutral_ma", "bear_ma"]).astype(int)
+                + 0.05 * cdf_a1["is_golden"].astype(float)
+            )
+            cdf_a1 = cdf_a1.sort_values("rank_score", ascending=False).reset_index(drop=True)
 
-        T0 = args.dte / 365.0
-        flex_budget = opt_slot_usd * 1.15
-        actions, costs, n_contracts_list, k_longs, k_shorts = [], [], [], [], []
-        for _, r in cdf_a1.iterrows():
+            T0 = args.dte / 365.0
+            flex_budget = max(opt_slot_usd * 1.15, 350.0)
+            actions, costs, n_contracts_list, k_longs, k_shorts = [], [], [], [], []
+            for _, r in cdf_a1.iterrows():
+                px, iv = float(r["close"]), float(r["est_iv"])
+                kl = round_strike(px, strike_for_target_delta(px, T0, RISK_FREE_RATE, iv, 0.65))
+                ks = round_strike(px, strike_for_target_delta(px, T0, RISK_FREE_RATE, iv, 0.25))
+                if ks <= kl:
+                    ks = kl + (5.0 if px >= 200 else 2.5 if px >= 100 else 1.0)
+
+                p_sgl = bs_call_price(px, kl, T0, RISK_FREE_RATE, iv)
+                c_sgl = 100.0 * p_sgl * (1.0 + SINGLE_HALF_SPREAD) + SINGLE_FEE
+                p_spd = max(p_sgl - bs_call_price(px, ks, T0, RISK_FREE_RATE, iv), 0.05)
+                c_spd = 100.0 * p_spd * (1.0 + SPREAD_HALF_SLIP) + SPREAD_FEE
+
+                if c_sgl <= flex_budget:
+                    nc = max(1, int(flex_budget // c_sgl))
+                    actions.append(f"BUY {nc}x {kl:g}C ({args.dte}d)")
+                    costs.append(round(c_sgl, 0))
+                    n_contracts_list.append(nc)
+                    k_longs.append(kl)
+                    k_shorts.append(None)
+                elif c_spd <= flex_budget:
+                    nc = max(1, int(flex_budget // c_spd))
+                    actions.append(f"SPREAD {nc}x {kl:g}/{ks:g}C ({args.dte}d)")
+                    costs.append(round(c_spd, 0))
+                    n_contracts_list.append(nc)
+                    k_longs.append(kl)
+                    k_shorts.append(ks)
+                else:
+                    actions.append(f"SKIP (>USD {flex_budget:.0f})")
+                    costs.append(round(c_spd, 0))
+                    n_contracts_list.append(0)
+                    k_longs.append(kl)
+                    k_shorts.append(ks)
+
+            cdf_a1["opt_action"] = actions
+            cdf_a1["opt_cost_1c"] = costs
+            cdf_a1["contracts"] = n_contracts_list
+            cdf_a1["k_long"] = k_longs
+            cdf_a1["k_short"] = k_shorts
+            affordable = cdf_a1[cdf_a1["contracts"] >= 1].head(6).reset_index(drop=True)
+            opt_df = affordable if not affordable.empty else cdf_a1.head(6).reset_index(drop=True)
+
+    # --- 2B. Bear Put Spread Satellite (ONLY when SPY Gate is RED: SPY < MA60 or Chart Bear Cooldown) ---
+    if bear_chart_cands:
+        bdf = pd.DataFrame(bear_chart_cands)
+        bdf["ml_prob"] = score_ml_probs(bdf, a1_chart_meta, "chart_pattern", "chart_bias")
+        bdf["rank_score"] = bdf["ml_prob"] + 0.15 * bdf["ma_regime"].isin(["bull_ma", "neutral_ma"]).astype(int)
+        bdf = bdf.sort_values("rank_score", ascending=False).reset_index(drop=True)
+
+        Tp = args.put_dte / 365.0
+        flex_put_budget = max(opt_slot_usd * 1.15, 350.0)
+        p_actions, p_costs, p_contracts = [], [], []
+        for _, r in bdf.iterrows():
             px, iv = float(r["close"]), float(r["est_iv"])
-            kl = round_strike(px, strike_for_target_delta(px, T0, RISK_FREE_RATE, iv, 0.65))
-            ks = round_strike(px, strike_for_target_delta(px, T0, RISK_FREE_RATE, iv, 0.25))
-            if ks <= kl:
-                ks = kl + (5.0 if px >= 200 else 2.5 if px >= 100 else 1.0)
-
-            p_sgl = bs_call_price(px, kl, T0, RISK_FREE_RATE, iv)
-            c_sgl = 100.0 * p_sgl * (1.0 + SINGLE_HALF_SPREAD) + SINGLE_FEE
-            p_spd = max(p_sgl - bs_call_price(px, ks, T0, RISK_FREE_RATE, iv), 0.05)
+            kl = round_strike(px, put_strike_for_delta(px, Tp, RISK_FREE_RATE, iv, 0.60))
+            ks = round_strike(px, put_strike_for_delta(px, Tp, RISK_FREE_RATE, iv, 0.25))
+            if ks >= kl:
+                ks = max(1.0, kl - (5.0 if px >= 200 else 2.5 if px >= 100 else 1.0))
+            p_spd = max(bs_put_price(px, kl, Tp, RISK_FREE_RATE, iv) - bs_put_price(px, ks, Tp, RISK_FREE_RATE, iv), 0.05)
             c_spd = 100.0 * p_spd * (1.0 + SPREAD_HALF_SLIP) + SPREAD_FEE
-
-            if c_sgl <= flex_budget:
-                nc = max(1, int(flex_budget // c_sgl))
-                actions.append(f"BUY {nc}x {kl:g}C ({args.dte}d)")
-                costs.append(round(c_sgl, 0))
-                n_contracts_list.append(nc)
-                k_longs.append(kl)
-                k_shorts.append(None)
-            elif c_spd <= flex_budget:
-                nc = max(1, int(flex_budget // c_spd))
-                actions.append(f"SPREAD {nc}x {kl:g}/{ks:g}C ({args.dte}d)")
-                costs.append(round(c_spd, 0))
-                n_contracts_list.append(nc)
-                k_longs.append(kl)
-                k_shorts.append(ks)
+            if c_spd <= flex_put_budget:
+                nc = max(1, int(flex_put_budget // c_spd))
+                p_actions.append(f"PUT-SPD {nc}x {kl:g}/{ks:g}P ({args.put_dte}d)")
+                p_costs.append(round(c_spd, 0))
+                p_contracts.append(nc)
             else:
-                actions.append(f"SKIP (>USD {flex_budget:.0f})")
-                costs.append(round(c_spd, 0))
-                n_contracts_list.append(0)
-                k_longs.append(kl)
-                k_shorts.append(ks)
-
-        cdf_a1["opt_action"] = actions
-        cdf_a1["opt_cost_1c"] = costs
-        cdf_a1["contracts"] = n_contracts_list
-        cdf_a1["k_long"] = k_longs
-        cdf_a1["k_short"] = k_shorts
-        # Prioritize affordable picks at the top
-        affordable = cdf_a1[cdf_a1["contracts"] >= 1].head(6).reset_index(drop=True)
-        opt_df = affordable if not affordable.empty else cdf_a1.head(6).reset_index(drop=True)
+                p_actions.append(f"SKIP (>USD {flex_put_budget:.0f})")
+                p_costs.append(round(c_spd, 0))
+                p_contracts.append(0)
+        bdf["opt_action"] = p_actions
+        bdf["opt_cost_1c"] = p_costs
+        bdf["contracts"] = p_contracts
+        aff_p = bdf[bdf["contracts"] >= 1].head(6).reset_index(drop=True)
+        put_df = aff_p if not aff_p.empty else bdf.head(6).reset_index(drop=True)
 
     # --- Build Clean Human-Readable Summary & Machine-Readable JSON ---
     lines = [
-        "=" * 92,
-        f" PLAN B+C SMART HYBRID DAILY BOT | Date: {gate_info['as_of_date']} | Capital: USD {args.capital:,.0f}",
-        f" Allocation: 70% Core Stock (USD {core_budget:,.0f} / {args.core_slots} slots = USD {stock_slot_usd:,.0f}/slot)",
-        f"             30% Option Sat (USD {opt_budget:,.0f} / {args.opt_slots} slots = USD {opt_slot_usd:,.0f}/slot)",
+        "=" * 96,
+        f" FINAL SMART HYBRID DAILY BOT | Date: {gate_info['as_of_date']} | Capital: USD {args.capital:,.0f}",
+        f" Allocation: {core_pct}% Stock Core (USD {core_budget:,.0f} / {args.core_slots} slots = USD {stock_slot_usd:,.0f}/slot)",
+        f"             {opt_pct}% Option Profit Pool (Cap {opt_pct}%, Skim 25% of monthly Core profits = USD {opt_slot_usd:,.0f}/slot)",
         f" Gate: [{gate_info['status']}] {gate_info['advice']}",
-        "=" * 92,
+        "=" * 96,
         "",
         "--- [0] MARKET INDICES (SPY & QQQ Setup) ---",
-        f" SPY: USD {spy_setup['close']:.2f} (1d {spy_setup['ret_1d_pct']:+.2f}%, 20d {spy_setup['ret_20d_pct']:+.1f}%) | MA: {spy_setup['ma_regime']} | Chart(15d): {spy_setup['chart_recent_15d']} | Short(5d): {spy_setup['short_recent_5d']}",
+        f" SPY: USD {spy_setup['close']:.2f} (1d {spy_setup['ret_1d_pct']:+.2f}%, 20d {spy_setup['ret_20d_pct']:+.1f}%) | MA: {spy_setup['ma_regime']} (MA60: {gate_info['spy_ma60']:.2f}) | Chart(15d): {spy_setup['chart_recent_15d']} | Short(5d): {spy_setup['short_recent_5d']}",
         f" QQQ: USD {qqq_setup['close']:.2f} (1d {qqq_setup['ret_1d_pct']:+.2f}%, 20d {qqq_setup['ret_20d_pct']:+.1f}%) | MA: {qqq_setup['ma_regime']} | Chart(15d): {qqq_setup['chart_recent_15d']} | Short(5d): {qqq_setup['short_recent_5d']}",
         "",
-        "--- [1] 70% STOCK CORE (Model B2: 500-Stock ML | Always Active | Trail 2.5x ATR, 40d Stag) ---",
+        f"--- [1] {core_pct}% STOCK CORE (Model B2: 500-Stock ML | Always Active | Trail 2.5x ATR, 40d Stag) ---",
     ]
 
     core_records = []
@@ -747,7 +828,7 @@ def main() -> None:
         lines.append("No liquid bullish chart setups today.")
 
     lines.append("")
-    lines.append(f"--- [2] 30% OPTION SATELLITE (Model A1 + Golden/Trap Filter | ONLY OPEN ON GREEN GATE! Current: {gate_info['status']}) ---")
+    lines.append(f"--- [2A] {opt_pct}% CALL OPTIONS (Strict CrossTF: Chart + Short 5d | ONLY ON GREEN GATE! Current: {gate_info['status']}) ---")
     opt_records = []
     if not opt_df.empty:
         t_opt = pd.DataFrame({
@@ -759,13 +840,33 @@ def main() -> None:
             "Resonance": opt_df["res_tag"],
             "Close": opt_df["close"].round(2),
             "Close_SL": opt_df["sl_px"].round(2),
-            "Plan_B+C_Order": opt_df["opt_action"],
+            "Call_Order": opt_df["opt_action"],
             "Est_1c_USD": opt_df["opt_cost_1c"].astype(int),
         })
         lines.append(t_opt.to_string(index=False))
         opt_records = t_opt.to_dict("records")
     else:
-        lines.append("No affordable liquid option setups today.")
+        lines.append("No strict CrossTF (Chart + Short 5d) Call setups passed today.")
+
+    lines.append("")
+    lines.append(f"--- [2B] BEAR PUT SPREADS (Model A1 Bearish Breakdown | ONLY ON RED GATE! Current: {gate_info['status']}) ---")
+    put_records = []
+    if not put_df.empty:
+        t_put = pd.DataFrame({
+            "Rank": np.arange(1, len(put_df) + 1),
+            "Ticker": put_df["ticker"],
+            "Bear_Pattern": put_df["chart_pattern"],
+            "MA": put_df["ma_regime"],
+            "ML(A1)": (put_df["ml_prob"] * 100).round(1).astype(str) + "%",
+            "Close": put_df["close"].round(2),
+            "Stop_High": put_df["sl_px"].round(2),
+            "Put_Spread_Order": put_df["opt_action"],
+            "Est_1c_USD": put_df["opt_cost_1c"].astype(int),
+        })
+        lines.append(t_put.to_string(index=False))
+        put_records = t_put.to_dict("records")
+    else:
+        lines.append("No affordable bearish chart breakdown Put Spread setups today.")
 
     # --- 3. Short-Term Long Filler Picks (Top 5) ---
     short_records = []
@@ -804,7 +905,7 @@ def main() -> None:
         lines.append("No short-term bullish setups today.")
 
     lines.append("")
-    lines.append("Risk Rule (10Y Validated): Lock Option profits into Stock Core monthly (One-Way Lock). NEVER drain Stock Core to refill losing Options during bear markets (SPY < MA60).")
+    lines.append("Profit-Pool Rule (10Y Validated): Start 100% in Stock Core; skim 25% of positive monthly Stock Core profits into Option Pool (Cap 15%). Lock excess >15% back into Stock Core. GREEN Gate (SPY>MA60) -> CrossTF Calls; RED Gate (SPY<MA60) -> Bear Put Spreads.")
     summary_text = "\n".join(lines)
     print("\n" + summary_text)
 
@@ -813,12 +914,14 @@ def main() -> None:
     payload = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "capital_usd": args.capital,
+        "core_weight": w_core,
         "core_budget_usd": core_budget,
         "option_budget_usd": opt_budget,
         "spy_gate": gate_info,
         "market_indices": {"SPY": spy_setup, "QQQ": qqq_setup},
         "core_stock_picks_b2": core_records,
-        "option_satellite_picks_a1": opt_records,
+        "call_option_picks_crosstf": opt_records,
+        "bear_put_spread_picks_red": put_records,
         "short_term_filler_picks": short_records,
     }
     (OUTPUTS_DIR / "latest_signal.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -828,16 +931,24 @@ def main() -> None:
         if not core_df.empty:
             plot_candidates(
                 core_df, raw_store, spy_raw,
-                f"70% Stock Core (Model B2) Top Picks | {gate_info['as_of_date']} | Slot: USD {stock_slot_usd:,.0f}",
+                f"{core_pct}% Stock Core (Model B2) Top Picks | {gate_info['as_of_date']} | Slot: USD {stock_slot_usd:,.0f}",
                 OUTPUTS_DIR / "top_core_stocks.png",
                 is_option=False,
             )
         if not opt_df.empty:
             plot_candidates(
                 opt_df, raw_store, spy_raw,
-                f"30% Option Satellite (Model A1 | Gate: {gate_info['status']}) | {gate_info['as_of_date']} | Slot: USD {opt_slot_usd:,.0f}",
+                f"{opt_pct}% Call Options (Strict CrossTF | Gate: {gate_info['status']}) | {gate_info['as_of_date']}",
                 OUTPUTS_DIR / "top_option_picks.png",
                 is_option=True,
+            )
+        if not put_df.empty:
+            plot_candidates(
+                put_df, raw_store, spy_raw,
+                f"SPY-RED Bear Put Spreads (Model A1 | Gate: {gate_info['status']}) | {gate_info['as_of_date']}",
+                OUTPUTS_DIR / "top_put_spreads.png",
+                is_option=True,
+                is_put=True,
             )
         logger.info(f"Saved outputs -> {OUTPUTS_DIR}")
 

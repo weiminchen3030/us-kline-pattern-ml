@@ -1,8 +1,9 @@
 {
-  "generated_at": "2026-11-29T12:37:50",
+  "generated_at": "2026-11-29T13:58:07",
   "capital_usd": 5000.0,
-  "core_budget_usd": 3500.0,
-  "option_budget_usd": 1500.0,
+  "core_weight": 0.85,
+  "core_budget_usd": 4250.0,
+  "option_budget_usd": 750.0000000000001,
   "spy_gate": {
     "as_of_date": "2026-11-27",
     "spy_close": 728.32,
@@ -51,7 +52,7 @@
       "Close_SL": 26.14,
       "Risk%": "-7.1%",
       "+1.5R_Trail": 31.16,
-      "Slot_USD": 700.0
+      "Slot_USD": 850.0
     },
     {
       "Rank": 2,
@@ -64,7 +65,7 @@
       "Close_SL": 152.38,
       "Risk%": "-15.0%",
       "+1.5R_Trail": 219.61,
-      "Slot_USD": 700.0
+      "Slot_USD": 850.0
     },
     {
       "Rank": 3,
@@ -77,7 +78,7 @@
       "Close_SL": 291.47,
       "Risk%": "-7.6%",
       "+1.5R_Trail": 351.17,
-      "Slot_USD": 700.0
+      "Slot_USD": 850.0
     },
     {
       "Rank": 4,
@@ -90,7 +91,7 @@
       "Close_SL": 30.59,
       "Risk%": "-10.5%",
       "+1.5R_Trail": 39.56,
-      "Slot_USD": 700.0
+      "Slot_USD": 850.0
     },
     {
       "Rank": 5,
@@ -103,7 +104,7 @@
       "Close_SL": 222.9,
       "Risk%": "-12.0%",
       "+1.5R_Trail": 298.62,
-      "Slot_USD": 700.0
+      "Slot_USD": 850.0
     },
     {
       "Rank": 6,
@@ -116,7 +117,7 @@
       "Close_SL": 85.05,
       "Risk%": "-4.0%",
       "+1.5R_Trail": 93.91,
-      "Slot_USD": 700.0
+      "Slot_USD": 850.0
     },
     {
       "Rank": 7,
@@ -129,7 +130,7 @@
       "Close_SL": 25.96,
       "Risk%": "-10.5%",
       "+1.5R_Trail": 33.54,
-      "Slot_USD": 700.0
+      "Slot_USD": 850.0
     },
     {
       "Rank": 8,
@@ -142,10 +143,10 @@
       "Close_SL": 40.13,
       "Risk%": "-15.0%",
       "+1.5R_Trail": 57.83,
-      "Slot_USD": 700.0
+      "Slot_USD": 850.0
     }
   ],
-  "option_satellite_picks_a1": [
+  "call_option_picks_crosstf": [
     {
       "Rank": 1,
       "Ticker": "CCL",
@@ -155,47 +156,11 @@
       "Resonance": "+CROSS(MStar) +2ML",
       "Close": 28.15,
       "Close_SL": 26.14,
-      "Plan_B+C_Order": "BUY 2x 27C (60d)",
+      "Call_Order": "BUY 1x 27C (60d)",
       "Est_1c_USD": 358
     },
     {
       "Rank": 2,
-      "Ticker": "CMG",
-      "Pattern": "rounding_bottom",
-      "MA": "neutral_ma",
-      "ML(A1)": "66.4%",
-      "Resonance": "+2ML",
-      "Close": 37.32,
-      "Close_SL": 31.72,
-      "Plan_B+C_Order": "BUY 2x 36C (60d)",
-      "Est_1c_USD": 345
-    },
-    {
-      "Rank": 3,
-      "Ticker": "WYNN",
-      "Pattern": "rounding_bottom",
-      "MA": "neutral_ma",
-      "ML(A1)": "66.1%",
-      "Resonance": "-",
-      "Close": 89.39,
-      "Close_SL": 75.98,
-      "Plan_B+C_Order": "SPREAD 1x 85/107C (60d)",
-      "Est_1c_USD": 782
-    },
-    {
-      "Rank": 4,
-      "Ticker": "WEC",
-      "Pattern": "ascending_channel",
-      "MA": "neutral_ma",
-      "ML(A1)": "65.3%",
-      "Resonance": "-",
-      "Close": 119.08,
-      "Close_SL": 113.68,
-      "Plan_B+C_Order": "BUY 1x 117.5C (60d)",
-      "Est_1c_USD": 498
-    },
-    {
-      "Rank": 5,
       "Ticker": "CSGP",
       "Pattern": "double_bottom",
       "MA": "neutral_ma",
@@ -203,11 +168,11 @@
       "Resonance": "+CROSS(3WS)",
       "Close": 34.92,
       "Close_SL": 29.68,
-      "Plan_B+C_Order": "BUY 1x 33C (60d)",
-      "Est_1c_USD": 486
+      "Call_Order": "SPREAD 1x 33/44C (60d)",
+      "Est_1c_USD": 367
     },
     {
-      "Rank": 6,
+      "Rank": 3,
       "Ticker": "EVRG",
       "Pattern": "ascending_channel",
       "MA": "neutral_ma",
@@ -215,8 +180,112 @@
       "Resonance": "+CROSS(Eng+)",
       "Close": 87.64,
       "Close_SL": 84.13,
-      "Plan_B+C_Order": "BUY 2x 86C (60d)",
+      "Call_Order": "BUY 1x 86C (60d)",
       "Est_1c_USD": 347
+    },
+    {
+      "Rank": 4,
+      "Ticker": "ES",
+      "Pattern": "cup_and_handle",
+      "MA": "neutral_ma",
+      "ML(A1)": "57.9%",
+      "Resonance": "GOLDEN*",
+      "Close": 73.02,
+      "Close_SL": 68.55,
+      "Call_Order": "BUY 1x 71C (60d)",
+      "Est_1c_USD": 424
+    },
+    {
+      "Rank": 5,
+      "Ticker": "VTR",
+      "Pattern": "cup_and_handle",
+      "MA": "neutral_ma",
+      "ML(A1)": "62.9%",
+      "Resonance": "+CROSS(Har+) +2ML",
+      "Close": 88.59,
+      "Close_SL": 85.05,
+      "Call_Order": "BUY 1x 87C (60d)",
+      "Est_1c_USD": 396
+    },
+    {
+      "Rank": 6,
+      "Ticker": "INVH",
+      "Pattern": "double_bottom",
+      "MA": "neutral_ma",
+      "ML(A1)": "62.7%",
+      "Resonance": "+CROSS(3WS) +2ML",
+      "Close": 27.85,
+      "Close_SL": 25.57,
+      "Call_Order": "BUY 2x 27C (60d)",
+      "Est_1c_USD": 176
+    }
+  ],
+  "bear_put_spread_picks_red": [
+    {
+      "Rank": 1,
+      "Ticker": "NWSA",
+      "Bear_Pattern": "double_top",
+      "MA": "neutral_ma",
+      "ML(A1)": "58.4%",
+      "Close": 26.3,
+      "Stop_High": 28.4,
+      "Put_Spread_Order": "PUT-SPD 1x 29/23P (45d)",
+      "Est_1c_USD": 311
+    },
+    {
+      "Rank": 2,
+      "Ticker": "DVN",
+      "Bear_Pattern": "double_top",
+      "MA": "neutral_ma",
+      "ML(A1)": "49.2%",
+      "Close": 42.84,
+      "Stop_High": 46.27,
+      "Put_Spread_Order": "PUT-SPD 1x 46/38P (45d)",
+      "Est_1c_USD": 397
+    },
+    {
+      "Rank": 3,
+      "Ticker": "OXY",
+      "Bear_Pattern": "double_top",
+      "MA": "neutral_ma",
+      "ML(A1)": "46.3%",
+      "Close": 54.17,
+      "Stop_High": 58.5,
+      "Put_Spread_Order": "PUT-SPD 1x 57/50P (45d)",
+      "Est_1c_USD": 342
+    },
+    {
+      "Rank": 4,
+      "Ticker": "TECH",
+      "Bear_Pattern": "rising_wedge",
+      "MA": "bull_ma",
+      "ML(A1)": "39.3%",
+      "Close": 72.82,
+      "Stop_High": 78.65,
+      "Put_Spread_Order": "PUT-SPD 1x 75/70P (45d)",
+      "Est_1c_USD": 228
+    },
+    {
+      "Rank": 5,
+      "Ticker": "MNST",
+      "Bear_Pattern": "head_and_shoulders",
+      "MA": "neutral_ma",
+      "ML(A1)": "38.7%",
+      "Close": 42.59,
+      "Stop_High": 46.0,
+      "Put_Spread_Order": "PUT-SPD 1x 45/39P (45d)",
+      "Est_1c_USD": 284
+    },
+    {
+      "Rank": 6,
+      "Ticker": "KEY",
+      "Bear_Pattern": "double_top",
+      "MA": "neutral_ma",
+      "ML(A1)": "35.0%",
+      "Close": 20.5,
+      "Stop_High": 22.14,
+      "Put_Spread_Order": "PUT-SPD 4x 21/19P (45d)",
+      "Est_1c_USD": 86
     }
   ],
   "short_term_filler_picks": [
