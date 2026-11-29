@@ -1,0 +1,524 @@
+"""Daily Automated Bot Runner — Plan B+C Smart Hybrid (70% B2 Stock Core + 30% A1 Green-Light Option Satellite).
+
+100% self-contained inside `deploy_bot/`. Safe to copy to any Windows/Linux/Mac machine.
+
+Usage:
+    python run_daily_bot.py                         # Default $5,000 capital, uses local cache if up-to-date
+    python run_daily_bot.py --refresh               # Download latest SPY & S&P 500 daily bars from Yahoo Finance
+    python run_daily_bot.py --capital 10000 --refresh
+    python run_daily_bot.py --capital 5000 --no-plot
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import urllib.request
+import warnings
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+import yfinance as yf
+from scipy.stats import norm
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+from config import CHART_PATTERNS, CHART_WINDOW
+from features import REGIME_FEATURE_COLS, add_base_features, compute_atr
+from patterns_chart import extract_window_features_and_label, scan_chart_patterns_for_df
+from patterns_short import detect_short_term_patterns
+from visualize_all_patterns import (
+    _draw_chart_overlay,
+    _set_date_xticks,
+    add_ma_columns,
+    add_ma_figure_legend,
+    draw_candlesticks,
+)
+
+warnings.filterwarnings("ignore")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger(__name__)
+
+BOT_DIR = Path(__file__).resolve().parent
+MODELS_DIR = BOT_DIR / "models"
+DATA_DIR = BOT_DIR / "data"
+OUTPUTS_DIR = BOT_DIR / "outputs"
+for d in (DATA_DIR, OUTPUTS_DIR):
+    d.mkdir(parents=True, exist_ok=True)
+
+RISK_FREE_RATE = 0.045
+SINGLE_FEE = 0.65
+SPREAD_FEE = 1.30
+SINGLE_HALF_SPREAD = 0.010
+SPREAD_HALF_SLIP = 0.0125
+
+
+def bs_call_price(S: float, K: float, T: float, r: float, sigma: float) -> float:
+    if T <= 1e-6:
+        return max(S - K, 0.0)
+    sigma = max(sigma, 0.05)
+    sqrt_t = np.sqrt(T)
+    d1 = (np.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * sqrt_t)
+    d2 = d1 - sigma * sqrt_t
+    return float(max(S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2), 1e-4))
+
+
+def strike_for_target_delta(S: float, T: float, r: float, sigma: float, target_delta: float) -> float:
+    sigma = max(sigma, 0.05)
+    d1 = float(norm.ppf(np.clip(target_delta, 0.05, 0.95)))
+    sqrt_t = np.sqrt(max(T, 1e-4))
+    ln_s_k = d1 * sigma * sqrt_t - (r + 0.5 * sigma * sigma) * T
+    return float(S / np.exp(ln_s_k))
+
+
+def round_strike(px: float, strike: float) -> float:
+    step = 5.0 if px >= 200 else (2.5 if px >= 100 else 1.0)
+    return float(round(strike / step) * step)
+
+
+def compute_structural_sl(pattern: str, leg: str, entry_px: float, atr: float, low_series: np.ndarray, idx: int) -> float:
+    if leg == "short_long":
+        lookback = 3
+        min_r, max_r = 0.025, 0.08
+    else:
+        if pattern == "cup_and_handle":
+            lookback = 12
+        elif pattern == "bull_flag":
+            lookback = 18
+        elif pattern in ("ascending_triangle", "falling_wedge", "ascending_channel"):
+            lookback = 15
+        else:
+            lookback = 25
+        min_r, max_r = 0.04, 0.15
+    start = max(0, idx - lookback + 1)
+    swing_low = float(np.nanmin(low_series[start : idx + 1]))
+    raw_sl = swing_low - 0.3 * atr
+    risk_pct = float(np.clip((entry_px - raw_sl) / entry_px, min_r, max_r))
+    return entry_px * (1.0 - risk_pct)
+
+
+def score_ml_probs(events: pd.DataFrame, meta_bundle: dict, pattern_col: str, bias_col: str) -> np.ndarray:
+    feat_cols = meta_bundle["feature_cols"]
+    pat_dummies = pd.get_dummies(events[pattern_col], prefix="pat", dtype=float)
+    X_mat = np.zeros((len(events), len(feat_cols)), dtype=float)
+    for j, c in enumerate(feat_cols):
+        if c in pat_dummies.columns:
+            X_mat[:, j] = pat_dummies[c].to_numpy(dtype=float)
+        elif c == bias_col:
+            X_mat[:, j] = events[bias_col].to_numpy(dtype=float)
+        elif c in events.columns:
+            vals = events[c].to_numpy(dtype=float)
+            X_mat[:, j] = np.where(np.isfinite(vals), vals, 0.0)
+    return meta_bundle["model"].predict_proba(X_mat)[:, 1]
+
+
+def fetch_sp500_tickers() -> list[str]:
+    url = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        html = resp.read().decode("utf-8")
+    df = pd.read_html(html)[0]
+    return sorted(list(set(str(s).strip().replace(".", "-") for s in df["Symbol"].tolist())))
+
+
+def refresh_market_data() -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    start_dt = (datetime.today() - timedelta(days=520)).strftime("%Y-%m-%d")
+    end_dt = (datetime.today() + timedelta(days=1)).strftime("%Y-%m-%d")
+
+    logger.info("Downloading latest SPY daily data...")
+    spy_dl = yf.download("SPY", start=start_dt, end=end_dt, interval="1d", auto_adjust=True, progress=False)
+    if isinstance(spy_dl.columns, pd.MultiIndex):
+        spy_dl.columns = spy_dl.columns.get_level_values(0)
+    spy_raw = spy_dl[["Open", "High", "Low", "Close", "Volume"]].dropna().copy()
+    spy_raw.index = pd.to_datetime(spy_raw.index).tz_localize(None)
+    spy_raw.to_csv(DATA_DIR / "SPY.csv")
+
+    tickers = fetch_sp500_tickers()
+    logger.info(f"Batch downloading {len(tickers)} S&P 500 tickers ({start_dt} to {end_dt})...")
+    data: dict[str, pd.DataFrame] = {}
+    for i in range(0, len(tickers), 100):
+        chunk = tickers[i : i + 100]
+        batch = yf.download(
+            chunk, start=start_dt, end=end_dt, interval="1d",
+            auto_adjust=True, group_by="ticker", progress=False, threads=True,
+        )
+        if batch is None or batch.empty:
+            continue
+        lvl0 = set(batch.columns.get_level_values(0)) if isinstance(batch.columns, pd.MultiIndex) else set()
+        for t in chunk:
+            try:
+                sub = batch[t] if t in lvl0 else None
+                if sub is None or sub.empty:
+                    continue
+                sub = sub.rename(columns={c: str(c).strip().title() for c in sub.columns})
+                if not all(c in sub.columns for c in ["Open", "High", "Low", "Close"]):
+                    continue
+                cols = [c for c in ["Open", "High", "Low", "Close", "Volume"] if c in sub.columns]
+                df = sub[cols].copy()
+                df.index = pd.to_datetime(df.index).tz_localize(None)
+                df = df.sort_index()
+                df = df[~df.index.duplicated(keep="last")].dropna(subset=["Open", "High", "Low", "Close"])
+                df = df[(df["High"] >= df["Low"]) & (df["Close"] > 0) & (df["Open"] > 0)]
+                if "Volume" not in df.columns:
+                    df["Volume"] = 0.0
+                df["Volume"] = df["Volume"].fillna(0.0).astype(float)
+                if len(df) >= 220:
+                    data[t] = df
+            except Exception:
+                continue
+
+    pd.to_pickle(data, DATA_DIR / "sp500_cache.pkl")
+    logger.info(f"Cached {len(data)} S&P 500 tickers -> {DATA_DIR / 'sp500_cache.pkl'}")
+    return spy_raw, data
+
+
+def load_market_data(refresh: bool = False) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    spy_path = DATA_DIR / "SPY.csv"
+    sp_path = DATA_DIR / "sp500_cache.pkl"
+    if refresh or not (spy_path.exists() and sp_path.exists()):
+        return refresh_market_data()
+    spy_raw = pd.read_csv(spy_path, index_col=0, parse_dates=True)
+    sp500_data = pd.read_pickle(sp_path)
+    return spy_raw, sp500_data
+
+
+def check_spy_gate(spy_raw: pd.DataFrame) -> dict:
+    """Compute SPY Short-Term Bear Gate (5d) and Chart Bear Gate (10d)."""
+    feat = add_base_features(spy_raw, spy_df=spy_raw)
+    s_df = detect_short_term_patterns(feat)
+    c_df = scan_chart_patterns_for_df(feat, ticker="SPY", stride=1, min_history=max(200, len(feat) - 40))
+    c_df["date"] = pd.to_datetime(c_df["date"])
+    c_df = c_df.set_index("date")
+
+    tail_idx = spy_raw.index[-30:]
+    s_bear_arr = (s_df["short_bias"].reindex(tail_idx).fillna(0) == -1).to_numpy()
+    c_bear_arr = (c_df["chart_bias"].reindex(tail_idx).fillna(0) == -1).to_numpy()
+
+    rem_s, rem_c = 0, 0
+    for i in range(len(tail_idx)):
+        if s_bear_arr[i]:
+            rem_s = 5
+        if c_bear_arr[i]:
+            rem_c = 10
+        if i < len(tail_idx) - 1:
+            rem_s = max(0, rem_s - 1)
+            rem_c = max(0, rem_c - 1)
+
+    if rem_c > 0:
+        status = "RED"
+        advice = f"SPY Chart Bear Gate ACTIVE ({rem_c}d cooldown left) -> PAUSE 30% Option Satellite; 70% B2 Stock Core still active."
+    elif rem_s > 0:
+        status = "YELLOW"
+        advice = f"SPY Short-Term Bear Gate ACTIVE ({rem_s}d left) -> Chart Options OK, pause Short-Term Option fillers."
+    else:
+        status = "GREEN"
+        advice = "SPY Risk-On -> Clear to open both 70% B2 Stock Core & 30% A1 Option Satellite!"
+
+    return {
+        "as_of_date": spy_raw.index[-1].strftime("%Y-%m-%d"),
+        "spy_close": round(float(spy_raw["Close"].iloc[-1]), 2),
+        "status": status,
+        "chart_bear_days_left": int(rem_c),
+        "short_bear_days_left": int(rem_s),
+        "advice": advice,
+    }
+
+
+def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], title: str, out_path: Path, is_option: bool) -> None:
+    if df_picks.empty:
+        return
+    sub = df_picks.head(6)
+    n = len(sub)
+    ncols = min(3, n)
+    nrows = int(np.ceil(n / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(6.8 * ncols, 4.5 * nrows))
+    axes = np.array(axes).reshape(-1)
+
+    for ax, (_, r) in zip(axes, sub.iterrows()):
+        tk = r["ticker"]
+        raw = add_ma_columns(raw_store[tk])
+        ext_df = raw.iloc[-(CHART_WINDOW + 40):]
+        win_df = raw.iloc[-CHART_WINDOW:]
+        x_off = len(ext_df) - len(win_df)
+
+        draw_candlesticks(ax, ext_df)
+        if x_off > 0:
+            ax.axvline(x_off, color="#9e9e9e", ls=":", lw=1.0, alpha=0.8, zorder=4)
+        _draw_chart_overlay(ax, r["chart_pattern"], win_df, x_offset=x_off)
+
+        ax.axhline(float(r["sl_px"]), xmin=0.55, xmax=0.98, color="#d32f2f", ls="--", lw=1.5, zorder=6)
+        ax.axhline(float(r["runner_1_5r"]), xmin=0.55, xmax=0.98, color="#2e7d32", ls="--", lw=1.5, zorder=6)
+        ax.text(len(ext_df) - 1, float(r["sl_px"]), f" SL {r['sl_px']:.1f}", color="#d32f2f", fontsize=7.5, fontweight="bold", va="top", ha="right")
+        ax.text(len(ext_df) - 1, float(r["runner_1_5r"]), f" +1.5R {r['runner_1_5r']:.1f}", color="#2e7d32", fontsize=7.5, fontweight="bold", va="bottom", ha="right")
+
+        if is_option:
+            sub_line = f"ML(A1): {r['ml_prob']*100:.1f}% | {r['opt_action']} (~USD {r['opt_cost_1c']:.0f}/c)"
+        else:
+            sub_line = f"ML(B2): {r['ml_prob']*100:.1f}% | Core Alloc: USD {r['stock_alloc']:.0f} | Trail 2.5x ATR"
+
+        ax.set_title(
+            f"#{int(r.name)+1} {tk} ({r['close']:.1f}) | {r['chart_pattern'].replace('_', ' ').title()} [{r['ma_regime']}]\n{sub_line}",
+            fontsize=8.8,
+            fontweight="bold",
+        )
+        _set_date_xticks(ax, ext_df.index, n_ticks=5, fmt="%y-%m")
+
+    for ax in axes[n:]:
+        ax.axis("off")
+
+    fig.suptitle(title, fontsize=12.5, fontweight="bold", y=1.03)
+    add_ma_figure_legend(fig)
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    plt.savefig(out_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Daily Plan B+C Smart Hybrid S&P 500 Scanner")
+    parser.add_argument("--capital", type=float, default=5000.0, help="Total account capital in USD (default: 5000)")
+    parser.add_argument("--core-slots", type=int, default=5, help="Number of stock slots in 70%% Core (default: 5)")
+    parser.add_argument("--opt-slots", type=int, default=2, help="Number of option slots in 30%% Satellite (default: 2)")
+    parser.add_argument("--dte", type=int, default=60, help="Target option DTE in calendar days (default: 60)")
+    parser.add_argument("--refresh", action="store_true", help="Force download latest daily bars from Yahoo Finance")
+    parser.add_argument("--no-plot", action="store_true", help="Skip generating PNG K-line charts")
+    args = parser.parse_args()
+
+    core_budget = args.capital * 0.70
+    opt_budget = args.capital * 0.30
+    stock_slot_usd = core_budget / args.core_slots
+    opt_slot_usd = opt_budget / args.opt_slots
+
+    spy_raw, sp500_data = load_market_data(refresh=args.refresh)
+    gate_info = check_spy_gate(spy_raw)
+
+    # Load frozen models: B2 (500-stock ML for 70% Stock Core) & A1 (31-stock ML for 30% Option Satellite)
+    b2_chart_meta = joblib.load(MODELS_DIR / "sp500_chart_pattern_return_meta.joblib")
+    a1_chart_meta = joblib.load(MODELS_DIR / "chart_pattern_return_meta.joblib")
+    a1_short_meta = joblib.load(MODELS_DIR / "short_term_return_meta.joblib")
+
+    chart_cands = []
+    short_cands = []
+    raw_store = {}
+
+    for t, raw in sorted(sp500_data.items()):
+        if len(raw) < 210:
+            continue
+        avg_vol20 = float(raw["Volume"].iloc[-20:].mean())
+        last_close = float(raw["Close"].iloc[-1])
+        if avg_vol20 < 1_000_000 or (avg_vol20 * last_close) < 50_000_000:
+            continue
+
+        feat_df = add_base_features(raw, spy_df=spy_raw)
+        c = raw["Close"]
+        ma20 = float(c.rolling(20).mean().iloc[-1])
+        ma60 = float(c.rolling(60).mean().iloc[-1])
+        ma120 = float(c.rolling(120).mean().iloc[-1])
+        ma_reg = "bull_ma" if (ma20 > ma60 > ma120) else ("bear_ma" if (ma120 > ma60 > ma20) else "neutral_ma")
+        atr14 = float(compute_atr(raw, 14).iloc[-1])
+        rv20 = float(c.pct_change().rolling(20).std().iloc[-1] * np.sqrt(252.0))
+        est_iv = float(np.clip(rv20 * 1.15, 0.15, 1.00)) if np.isfinite(rv20) else 0.30
+        low_arr = raw["Low"].to_numpy(dtype=float)
+        last_idx = len(raw) - 1
+
+        # Chart pattern check
+        win = raw.iloc[-CHART_WINDOW:]
+        c_feats, c_label = extract_window_features_and_label(
+            win["High"].to_numpy(dtype=float),
+            win["Low"].to_numpy(dtype=float),
+            win["Close"].to_numpy(dtype=float),
+            win["Volume"].to_numpy(dtype=float),
+        )
+        if c_label != "none" and CHART_PATTERNS.get(c_label, {}).get("bias", 0) == 1:
+            row = {**c_feats, **{k: float(feat_df[k].iloc[-1]) for k in REGIME_FEATURE_COLS if k in feat_df.columns}}
+            sl_px = compute_structural_sl(c_label, "chart_long", last_close, atr14, low_arr, last_idx)
+            row.update({
+                "ticker": t,
+                "date": raw.index[-1].strftime("%Y-%m-%d"),
+                "chart_pattern": c_label,
+                "chart_bias": 1,
+                "ma_regime": ma_reg,
+                "close": last_close,
+                "atr14": atr14,
+                "est_iv": est_iv,
+                "sl_px": sl_px,
+                "risk_pct": (last_close - sl_px) / last_close * 100.0,
+                "runner_1_5r": last_close + 1.5 * (last_close - sl_px),
+                "trail_dist_usd": 2.5 * atr14,
+            })
+            chart_cands.append(row)
+            raw_store[t] = raw
+
+        # Short-term pattern check (idle filler)
+        s_df = detect_short_term_patterns(feat_df)
+        if int(s_df["short_bias"].iloc[-1]) == 1:
+            s_row = s_df.iloc[-1].to_dict()
+            sl_px = compute_structural_sl(str(s_row["short_pattern"]), "short_long", last_close, atr14, low_arr, last_idx)
+            s_row.update({
+                "ticker": t,
+                "date": raw.index[-1].strftime("%Y-%m-%d"),
+                "ma_regime": ma_reg,
+                "close": last_close,
+                "atr14": atr14,
+                "est_iv": est_iv,
+                "sl_px": sl_px,
+                "risk_pct": (last_close - sl_px) / last_close * 100.0,
+                "runner_1_0r": last_close + 1.0 * (last_close - sl_px),
+            })
+            short_cands.append(s_row)
+
+    # --- 1. 70% Stock Core (Model B2: 500-Stock ML, No SPY Gate) ---
+    core_df = pd.DataFrame()
+    if chart_cands:
+        cdf_b2 = pd.DataFrame(chart_cands)
+        cdf_b2["ml_prob"] = score_ml_probs(cdf_b2, b2_chart_meta, "chart_pattern", "chart_bias")
+        cdf_b2["rank_score"] = cdf_b2["ml_prob"] + 0.15 * cdf_b2["ma_regime"].isin(["neutral_ma", "bear_ma"]).astype(int)
+        cdf_b2["stock_alloc"] = stock_slot_usd
+        core_df = cdf_b2.sort_values("rank_score", ascending=False).head(8).reset_index(drop=True)
+
+    # --- 2. 30% Option Satellite (Model A1: 31-Stock ML + SPY Green Light + Plan B+C Smart Switch) ---
+    opt_df = pd.DataFrame()
+    if chart_cands:
+        cdf_a1 = pd.DataFrame(chart_cands)
+        cdf_a1["ml_prob"] = score_ml_probs(cdf_a1, a1_chart_meta, "chart_pattern", "chart_bias")
+        cdf_a1["rank_score"] = cdf_a1["ml_prob"] + 0.15 * cdf_a1["ma_regime"].isin(["neutral_ma", "bear_ma"]).astype(int)
+        cdf_a1 = cdf_a1.sort_values("rank_score", ascending=False).reset_index(drop=True)
+
+        T0 = args.dte / 365.0
+        flex_budget = opt_slot_usd * 1.15
+        actions, costs, n_contracts_list, k_longs, k_shorts = [], [], [], [], []
+        for _, r in cdf_a1.iterrows():
+            px, iv = float(r["close"]), float(r["est_iv"])
+            kl = round_strike(px, strike_for_target_delta(px, T0, RISK_FREE_RATE, iv, 0.65))
+            ks = round_strike(px, strike_for_target_delta(px, T0, RISK_FREE_RATE, iv, 0.25))
+            if ks <= kl:
+                ks = kl + (5.0 if px >= 200 else 2.5 if px >= 100 else 1.0)
+
+            p_sgl = bs_call_price(px, kl, T0, RISK_FREE_RATE, iv)
+            c_sgl = 100.0 * p_sgl * (1.0 + SINGLE_HALF_SPREAD) + SINGLE_FEE
+            p_spd = max(p_sgl - bs_call_price(px, ks, T0, RISK_FREE_RATE, iv), 0.05)
+            c_spd = 100.0 * p_spd * (1.0 + SPREAD_HALF_SLIP) + SPREAD_FEE
+
+            if c_sgl <= flex_budget:
+                nc = max(1, int(flex_budget // c_sgl))
+                actions.append(f"BUY {nc}x {kl:g}C ({args.dte}d)")
+                costs.append(round(c_sgl, 0))
+                n_contracts_list.append(nc)
+                k_longs.append(kl)
+                k_shorts.append(None)
+            elif c_spd <= flex_budget:
+                nc = max(1, int(flex_budget // c_spd))
+                actions.append(f"SPREAD {nc}x {kl:g}/{ks:g}C ({args.dte}d)")
+                costs.append(round(c_spd, 0))
+                n_contracts_list.append(nc)
+                k_longs.append(kl)
+                k_shorts.append(ks)
+            else:
+                actions.append(f"SKIP (>USD {flex_budget:.0f})")
+                costs.append(round(c_spd, 0))
+                n_contracts_list.append(0)
+                k_longs.append(kl)
+                k_shorts.append(ks)
+
+        cdf_a1["opt_action"] = actions
+        cdf_a1["opt_cost_1c"] = costs
+        cdf_a1["contracts"] = n_contracts_list
+        cdf_a1["k_long"] = k_longs
+        cdf_a1["k_short"] = k_shorts
+        # Prioritize affordable picks at the top
+        affordable = cdf_a1[cdf_a1["contracts"] >= 1].head(6).reset_index(drop=True)
+        opt_df = affordable if not affordable.empty else cdf_a1.head(6).reset_index(drop=True)
+
+    # --- Build Clean Human-Readable Summary & Machine-Readable JSON ---
+    lines = [
+        "=" * 92,
+        f" PLAN B+C SMART HYBRID DAILY BOT | Date: {gate_info['as_of_date']} | Capital: USD {args.capital:,.0f}",
+        f" Allocation: 70% Core Stock (USD {core_budget:,.0f} / {args.core_slots} slots = USD {stock_slot_usd:,.0f}/slot)",
+        f"             30% Option Sat (USD {opt_budget:,.0f} / {args.opt_slots} slots = USD {opt_slot_usd:,.0f}/slot)",
+        f" SPY Close: USD {gate_info['spy_close']:.2f} | Gate: [{gate_info['status']}] {gate_info['advice']}",
+        "=" * 92,
+        "",
+        "--- [1] 70% STOCK CORE (Model B2: 500-Stock ML | Always Active | Trail 2.5x ATR, 40d Stag) ---",
+    ]
+
+    core_records = []
+    if not core_df.empty:
+        t_core = pd.DataFrame({
+            "Rank": np.arange(1, len(core_df) + 1),
+            "Ticker": core_df["ticker"],
+            "Pattern": core_df["chart_pattern"],
+            "MA": core_df["ma_regime"],
+            "ML(B2)": (core_df["ml_prob"] * 100).round(1).astype(str) + "%",
+            "Close": core_df["close"].round(2),
+            "Close_SL": core_df["sl_px"].round(2),
+            "Risk%": (-core_df["risk_pct"]).round(1).astype(str) + "%",
+            "+1.5R_Trail": core_df["runner_1_5r"].round(2),
+            "Slot_USD": round(stock_slot_usd, 0),
+        })
+        lines.append(t_core.to_string(index=False))
+        core_records = t_core.to_dict("records")
+    else:
+        lines.append("No liquid bullish chart setups today.")
+
+    lines.append("")
+    lines.append(f"--- [2] 30% OPTION SATELLITE (Model A1: 31-Stock ML | ONLY OPEN ON GREEN GATE! Current: {gate_info['status']}) ---")
+    opt_records = []
+    if not opt_df.empty:
+        t_opt = pd.DataFrame({
+            "Rank": np.arange(1, len(opt_df) + 1),
+            "Ticker": opt_df["ticker"],
+            "Pattern": opt_df["chart_pattern"],
+            "MA": opt_df["ma_regime"],
+            "ML(A1)": (opt_df["ml_prob"] * 100).round(1).astype(str) + "%",
+            "Close": opt_df["close"].round(2),
+            "Close_SL": opt_df["sl_px"].round(2),
+            "Plan_B+C_Order": opt_df["opt_action"],
+            "Est_1c_USD": opt_df["opt_cost_1c"].astype(int),
+        })
+        lines.append(t_opt.to_string(index=False))
+        opt_records = t_opt.to_dict("records")
+    else:
+        lines.append("No affordable liquid option setups today.")
+
+    lines.append("")
+    lines.append("Monthly Reminder: On the 1st trading day of each month, rebalance back to 70% Stock Core / 30% Option Satellite.")
+    summary_text = "\n".join(lines)
+    print("\n" + summary_text)
+
+    # Save TXT & JSON for Grok bot integration
+    (OUTPUTS_DIR / "latest_summary.txt").write_text(summary_text, encoding="utf-8")
+    payload = {
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "capital_usd": args.capital,
+        "core_budget_usd": core_budget,
+        "option_budget_usd": opt_budget,
+        "spy_gate": gate_info,
+        "core_stock_picks_b2": core_records,
+        "option_satellite_picks_a1": opt_records,
+    }
+    (OUTPUTS_DIR / "latest_signal.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    if not args.no_plot:
+        if not core_df.empty:
+            plot_candidates(
+                core_df, raw_store,
+                f"70% Stock Core (Model B2) Top Picks | {gate_info['as_of_date']} | Slot: USD {stock_slot_usd:,.0f}",
+                OUTPUTS_DIR / "top_core_stocks.png",
+                is_option=False,
+            )
+        if not opt_df.empty:
+            plot_candidates(
+                opt_df, raw_store,
+                f"30% Option Satellite (Model A1 | Gate: {gate_info['status']}) | {gate_info['as_of_date']} | Slot: USD {opt_slot_usd:,.0f}",
+                OUTPUTS_DIR / "top_option_picks.png",
+                is_option=True,
+            )
+        logger.info(f"Saved outputs -> {OUTPUTS_DIR}")
+
+
+if __name__ == "__main__":
+    main()

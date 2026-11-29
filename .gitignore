@@ -1,0 +1,20 @@
+# Local Python / PyTorch packages (do not push)
+pt_pkg/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Large cached datasets (auto-downloaded via yfinance on run)
+data/sp500_ohlcv_*.pkl
+data/processed/*.pkl
+deploy_bot/data/sp500_cache.pkl
+deploy_bot/data/SPY.csv
+
+# Large raw CSVs (re-downloadable via data_loader.py)
+data/raw/*.csv
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+*.log

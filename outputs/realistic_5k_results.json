@@ -1,0 +1,93 @@
+{
+  "5K_SPY_BuyHold": {
+    "ann_ret_pct": 16.77,
+    "sharpe": 1.043,
+    "max_dd_pct": -18.76,
+    "calmar": 0.894,
+    "final_equity": 1.566,
+    "final_dollars": 7829.83,
+    "opt_trades": 0,
+    "opt_win_rate": 0.0,
+    "skipped_expensive": 0,
+    "n_single": 0,
+    "n_spread": 0
+  },
+  "PlanA_100%_Stock_B2(5slots)": {
+    "ann_ret_pct": 31.59,
+    "sharpe": 1.552,
+    "max_dd_pct": -19.14,
+    "calmar": 1.65,
+    "final_equity": 2.2124,
+    "final_dollars": 11061.95,
+    "opt_trades": 0,
+    "opt_win_rate": 0.0,
+    "skipped_expensive": 0,
+    "n_single": 0,
+    "n_spread": 0
+  },
+  "PlanB1_SingleCall(2slots,65\u0394,60d)": {
+    "ann_ret_pct": 72.34,
+    "sharpe": 0.937,
+    "max_dd_pct": -37.12,
+    "calmar": 1.949,
+    "final_equity": 4.8286,
+    "final_dollars": 24143.22,
+    "opt_trades": 67,
+    "n_single": 67,
+    "n_spread": 0,
+    "skipped_expensive": 62,
+    "opt_win_rate": 44.8
+  },
+  "PlanB2_SingleCall(2slots,55\u0394,60d)": {
+    "ann_ret_pct": 105.65,
+    "sharpe": 1.092,
+    "max_dd_pct": -63.56,
+    "calmar": 1.662,
+    "final_equity": 8.0505,
+    "final_dollars": 40252.62,
+    "opt_trades": 63,
+    "n_single": 63,
+    "n_spread": 0,
+    "skipped_expensive": 170,
+    "opt_win_rate": 39.7
+  },
+  "PlanC1_BullSpread(2slots,65/25\u0394,60d)": {
+    "ann_ret_pct": 35.83,
+    "sharpe": 0.764,
+    "max_dd_pct": -37.97,
+    "calmar": 0.944,
+    "final_equity": 2.4253,
+    "final_dollars": 12126.65,
+    "opt_trades": 59,
+    "n_single": 0,
+    "n_spread": 60,
+    "skipped_expensive": 70,
+    "opt_win_rate": 47.5
+  },
+  "PlanC2_BullSpread(3slots,65/25\u0394,60d)": {
+    "ann_ret_pct": 20.7,
+    "sharpe": 0.488,
+    "max_dd_pct": -36.43,
+    "calmar": 0.568,
+    "final_equity": 1.7235,
+    "final_dollars": 8617.39,
+    "opt_trades": 96,
+    "n_single": 0,
+    "n_spread": 96,
+    "skipped_expensive": 363,
+    "opt_win_rate": 43.8
+  },
+  "PlanBC_Hybrid(2slots,65\u0394_or_Spread)": {
+    "ann_ret_pct": 81.72,
+    "sharpe": 1.31,
+    "max_dd_pct": -39.0,
+    "calmar": 2.095,
+    "final_equity": 5.6287,
+    "final_dollars": 28143.57,
+    "opt_trades": 70,
+    "n_single": 58,
+    "n_spread": 12,
+    "skipped_expensive": 18,
+    "opt_win_rate": 44.3
+  }
+}

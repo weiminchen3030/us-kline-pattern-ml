@@ -1,0 +1,430 @@
+{
+  "Group1_SPYGate": {
+    "Test_2024_2026": {
+      "Time_Base (20d/5d)": {
+        "trades": 342,
+        "win_rate": 57.31,
+        "realized_rr": 1.25,
+        "avg_win_pct": 7.56,
+        "avg_loss_pct": -6.04,
+        "avg_hold_days": 16.8,
+        "pf": 1.68,
+        "avg_slots": 7.95,
+        "ann_ret_pct": 20.14,
+        "sharpe": 1.307,
+        "max_dd_pct": -20.92,
+        "calmar": 0.963,
+        "final_equity": 1.7005
+      },
+      "Pure_RR_1:3 (Close_SL)": {
+        "trades": 162,
+        "win_rate": 35.8,
+        "realized_rr": 2.4,
+        "avg_win_pct": 21.16,
+        "avg_loss_pct": -8.81,
+        "avg_hold_days": 37.8,
+        "pf": 1.339,
+        "avg_slots": 9.13,
+        "ann_ret_pct": 10.68,
+        "sharpe": 0.657,
+        "max_dd_pct": -23.16,
+        "calmar": 0.461,
+        "final_equity": 1.3413
+      },
+      "Dual_25d_3R (Close_SL)": {
+        "trades": 349,
+        "win_rate": 45.27,
+        "realized_rr": 1.8,
+        "avg_hold_days": 16.5,
+        "pf": 1.489,
+        "ann_ret_pct": 18.93,
+        "sharpe": 1.254,
+        "max_dd_pct": -24.37,
+        "calmar": 0.777,
+        "final_equity": 1.6512,
+        "reasons": {
+          "stagnation": 127,
+          "sl_close": 116,
+          "tp": 66,
+          "sl_trail": 30,
+          "max_runner": 10
+        }
+      },
+      "Dual_25d_3R (Intrabar)": {
+        "trades": 360,
+        "win_rate": 40.28,
+        "realized_rr": 2.14,
+        "avg_hold_days": 15.7,
+        "pf": 1.441,
+        "ann_ret_pct": 16.53,
+        "sharpe": 1.129,
+        "max_dd_pct": -26.25,
+        "calmar": 0.63,
+        "final_equity": 1.5565,
+        "reasons": {
+          "sl": 142,
+          "stagnation": 117,
+          "tp": 62,
+          "sl_trail": 32,
+          "max_runner": 7
+        }
+      },
+      "Dual_25d_Trail (Close_SL)": {
+        "trades": 340,
+        "win_rate": 47.65,
+        "realized_rr": 1.65,
+        "avg_hold_days": 17.1,
+        "pf": 1.498,
+        "ann_ret_pct": 17.38,
+        "sharpe": 1.16,
+        "max_dd_pct": -24.39,
+        "calmar": 0.712,
+        "final_equity": 1.5896,
+        "reasons": {
+          "sl_close": 123,
+          "stagnation": 113,
+          "sl_trail": 91,
+          "max_runner": 13
+        }
+      },
+      "Dual_20d_Trail (Close_SL)": {
+        "trades": 356,
+        "win_rate": 46.07,
+        "realized_rr": 1.51,
+        "avg_hold_days": 16.0,
+        "pf": 1.291,
+        "ann_ret_pct": 9.33,
+        "sharpe": 0.649,
+        "max_dd_pct": -22.64,
+        "calmar": 0.412,
+        "final_equity": 1.2943,
+        "reasons": {
+          "stagnation": 130,
+          "sl_close": 110,
+          "sl_trail": 102,
+          "max_runner": 14
+        }
+      }
+    },
+    "Full_2016_2026": {
+      "Time_Base (20d/5d)": {
+        "trades": 1309,
+        "win_rate": 61.04,
+        "realized_rr": 1.12,
+        "avg_win_pct": 6.7,
+        "avg_loss_pct": -5.99,
+        "avg_hold_days": 16.8,
+        "pf": 1.752,
+        "avg_slots": 7.91,
+        "ann_ret_pct": 20.18,
+        "sharpe": 1.1,
+        "max_dd_pct": -31.78,
+        "calmar": 0.635,
+        "final_equity": 7.6728
+      },
+      "Pure_RR_1:3 (Close_SL)": {
+        "trades": 502,
+        "win_rate": 45.42,
+        "realized_rr": 2.44,
+        "avg_win_pct": 20.48,
+        "avg_loss_pct": -8.4,
+        "avg_hold_days": 50.8,
+        "pf": 2.029,
+        "avg_slots": 9.32,
+        "ann_ret_pct": 20.8,
+        "sharpe": 1.167,
+        "max_dd_pct": -31.23,
+        "calmar": 0.666,
+        "final_equity": 8.1181
+      },
+      "Dual_25d_3R (Close_SL)": {
+        "trades": 1256,
+        "win_rate": 49.28,
+        "realized_rr": 1.77,
+        "avg_hold_days": 17.5,
+        "pf": 1.725,
+        "ann_ret_pct": 21.44,
+        "sharpe": 1.276,
+        "max_dd_pct": -24.47,
+        "calmar": 0.876,
+        "final_equity": 8.6081,
+        "reasons": {
+          "stagnation": 538,
+          "sl_close": 348,
+          "tp": 203,
+          "sl_trail": 107,
+          "max_runner": 60
+        }
+      },
+      "Dual_25d_3R (Intrabar)": {
+        "trades": 1354,
+        "win_rate": 45.27,
+        "realized_rr": 2.06,
+        "avg_hold_days": 15.9,
+        "pf": 1.705,
+        "ann_ret_pct": 20.94,
+        "sharpe": 1.304,
+        "max_dd_pct": -25.81,
+        "calmar": 0.811,
+        "final_equity": 8.2265,
+        "reasons": {
+          "stagnation": 508,
+          "sl": 469,
+          "tp": 199,
+          "sl_trail": 127,
+          "max_runner": 51
+        }
+      },
+      "Dual_25d_Trail (Close_SL)": {
+        "trades": 1243,
+        "win_rate": 52.13,
+        "realized_rr": 1.59,
+        "avg_hold_days": 17.7,
+        "pf": 1.734,
+        "ann_ret_pct": 20.6,
+        "sharpe": 1.22,
+        "max_dd_pct": -23.78,
+        "calmar": 0.866,
+        "final_equity": 7.9747,
+        "reasons": {
+          "stagnation": 526,
+          "sl_close": 359,
+          "sl_trail": 282,
+          "max_runner": 76
+        }
+      },
+      "Dual_20d_Trail (Close_SL)": {
+        "trades": 1336,
+        "win_rate": 50.97,
+        "realized_rr": 1.51,
+        "avg_hold_days": 16.5,
+        "pf": 1.567,
+        "ann_ret_pct": 16.04,
+        "sharpe": 0.954,
+        "max_dd_pct": -30.0,
+        "calmar": 0.535,
+        "final_equity": 5.1997,
+        "reasons": {
+          "stagnation": 525,
+          "sl_trail": 381,
+          "sl_close": 351,
+          "max_runner": 79
+        }
+      }
+    }
+  },
+  "Group2_NoGate": {
+    "Test_2024_2026": {
+      "Time_Base (20d/5d)": {
+        "trades": 411,
+        "win_rate": 56.93,
+        "realized_rr": 1.29,
+        "avg_win_pct": 8.15,
+        "avg_loss_pct": -6.33,
+        "avg_hold_days": 17.3,
+        "pf": 1.702,
+        "avg_slots": 9.92,
+        "ann_ret_pct": 27.85,
+        "sharpe": 1.527,
+        "max_dd_pct": -24.47,
+        "calmar": 1.138,
+        "final_equity": 2.0355
+      },
+      "Pure_RR_1:3 (Close_SL)": {
+        "trades": 175,
+        "win_rate": 40.0,
+        "realized_rr": 2.06,
+        "avg_win_pct": 17.8,
+        "avg_loss_pct": -8.63,
+        "avg_hold_days": 38.1,
+        "pf": 1.376,
+        "avg_slots": 9.95,
+        "ann_ret_pct": 13.62,
+        "sharpe": 0.876,
+        "max_dd_pct": -20.93,
+        "calmar": 0.651,
+        "final_equity": 1.4468
+      },
+      "Dual_25d_3R (Close_SL)": {
+        "trades": 486,
+        "win_rate": 43.21,
+        "realized_rr": 1.75,
+        "avg_hold_days": 14.6,
+        "pf": 1.335,
+        "ann_ret_pct": 16.16,
+        "sharpe": 0.953,
+        "max_dd_pct": -26.28,
+        "calmar": 0.615,
+        "final_equity": 1.5424,
+        "reasons": {
+          "stagnation": 179,
+          "sl_close": 150,
+          "tp": 89,
+          "sl_trail": 52,
+          "max_runner": 16
+        }
+      },
+      "Dual_25d_3R (Intrabar)": {
+        "trades": 535,
+        "win_rate": 40.75,
+        "realized_rr": 2.18,
+        "avg_hold_days": 13.1,
+        "pf": 1.498,
+        "ann_ret_pct": 24.65,
+        "sharpe": 1.51,
+        "max_dd_pct": -23.97,
+        "calmar": 1.028,
+        "final_equity": 1.8917,
+        "reasons": {
+          "sl": 203,
+          "stagnation": 172,
+          "tp": 92,
+          "sl_trail": 59,
+          "max_runner": 9
+        }
+      },
+      "Dual_25d_Trail (Close_SL)": {
+        "trades": 458,
+        "win_rate": 46.29,
+        "realized_rr": 1.73,
+        "avg_hold_days": 15.4,
+        "pf": 1.488,
+        "ann_ret_pct": 21.68,
+        "sharpe": 1.256,
+        "max_dd_pct": -23.91,
+        "calmar": 0.907,
+        "final_equity": 1.7642,
+        "reasons": {
+          "stagnation": 158,
+          "sl_close": 145,
+          "sl_trail": 126,
+          "max_runner": 29
+        }
+      },
+      "Dual_20d_Trail (Close_SL)": {
+        "trades": 473,
+        "win_rate": 46.93,
+        "realized_rr": 1.59,
+        "avg_hold_days": 15.0,
+        "pf": 1.409,
+        "ann_ret_pct": 19.05,
+        "sharpe": 1.126,
+        "max_dd_pct": -23.42,
+        "calmar": 0.813,
+        "final_equity": 1.6562,
+        "reasons": {
+          "stagnation": 158,
+          "sl_trail": 149,
+          "sl_close": 140,
+          "max_runner": 26
+        }
+      }
+    },
+    "Full_2016_2026": {
+      "Time_Base (20d/5d)": {
+        "trades": 1623,
+        "win_rate": 62.54,
+        "realized_rr": 1.17,
+        "avg_win_pct": 7.02,
+        "avg_loss_pct": -5.98,
+        "avg_hold_days": 17.0,
+        "pf": 1.959,
+        "avg_slots": 9.9,
+        "ann_ret_pct": 33.11,
+        "sharpe": 1.612,
+        "max_dd_pct": -27.02,
+        "calmar": 1.226,
+        "final_equity": 23.8144
+      },
+      "Pure_RR_1:3 (Close_SL)": {
+        "trades": 612,
+        "win_rate": 48.69,
+        "realized_rr": 2.28,
+        "avg_win_pct": 18.5,
+        "avg_loss_pct": -8.12,
+        "avg_hold_days": 44.7,
+        "pf": 2.162,
+        "avg_slots": 9.95,
+        "ann_ret_pct": 27.42,
+        "sharpe": 1.487,
+        "max_dd_pct": -23.81,
+        "calmar": 1.152,
+        "final_equity": 14.6701
+      },
+      "Dual_25d_3R (Close_SL)": {
+        "trades": 1755,
+        "win_rate": 49.86,
+        "realized_rr": 1.81,
+        "avg_hold_days": 15.6,
+        "pf": 1.804,
+        "ann_ret_pct": 31.33,
+        "sharpe": 1.639,
+        "max_dd_pct": -23.86,
+        "calmar": 1.313,
+        "final_equity": 20.5033,
+        "reasons": {
+          "stagnation": 691,
+          "sl_close": 460,
+          "tp": 329,
+          "sl_trail": 169,
+          "max_runner": 106
+        }
+      },
+      "Dual_25d_3R (Intrabar)": {
+        "trades": 1941,
+        "win_rate": 45.18,
+        "realized_rr": 2.13,
+        "avg_hold_days": 14.0,
+        "pf": 1.754,
+        "ann_ret_pct": 30.57,
+        "sharpe": 1.651,
+        "max_dd_pct": -27.77,
+        "calmar": 1.101,
+        "final_equity": 19.2234,
+        "reasons": {
+          "stagnation": 668,
+          "sl": 667,
+          "tp": 325,
+          "sl_trail": 200,
+          "max_runner": 81
+        }
+      },
+      "Dual_25d_Trail (Close_SL)": {
+        "trades": 1759,
+        "win_rate": 50.88,
+        "realized_rr": 1.72,
+        "avg_hold_days": 15.5,
+        "pf": 1.785,
+        "ann_ret_pct": 29.91,
+        "sharpe": 1.527,
+        "max_dd_pct": -25.23,
+        "calmar": 1.185,
+        "final_equity": 18.1777,
+        "reasons": {
+          "stagnation": 657,
+          "sl_close": 507,
+          "sl_trail": 441,
+          "max_runner": 154
+        }
+      },
+      "Dual_20d_Trail (Close_SL)": {
+        "trades": 1775,
+        "win_rate": 52.51,
+        "realized_rr": 1.6,
+        "avg_hold_days": 15.5,
+        "pf": 1.773,
+        "ann_ret_pct": 29.22,
+        "sharpe": 1.501,
+        "max_dd_pct": -28.93,
+        "calmar": 1.01,
+        "final_equity": 17.142,
+        "reasons": {
+          "stagnation": 623,
+          "sl_trail": 551,
+          "sl_close": 456,
+          "max_runner": 145
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,456 @@
+{
+  "short_term": {
+    "task": "short_term",
+    "horizon_days": 5,
+    "ml_threshold": 0.48,
+    "matrix_test_2024_2026": {
+      "Long_x_bull_ma": {
+        "n_trades": 1160,
+        "win_rate": 52.16,
+        "mean_ret_pct": 0.05,
+        "median_ret_pct": 0.152,
+        "profit_factor": 1.033,
+        "total_cum_ret_pct": 58.42,
+        "ann_ret_pct": 0.54,
+        "sharpe": 0.04,
+        "max_dd_pct": -20.94,
+        "final_equity": 1.0156
+      },
+      "Long_x_neutral_ma": {
+        "n_trades": 780,
+        "win_rate": 53.33,
+        "mean_ret_pct": 0.023,
+        "median_ret_pct": 0.273,
+        "profit_factor": 1.013,
+        "total_cum_ret_pct": 18.22,
+        "ann_ret_pct": -1.35,
+        "sharpe": -0.095,
+        "max_dd_pct": -19.97,
+        "final_equity": 0.9614
+      },
+      "Long_x_bear_ma": {
+        "n_trades": 538,
+        "win_rate": 50.19,
+        "mean_ret_pct": 0.165,
+        "median_ret_pct": 0.023,
+        "profit_factor": 1.09,
+        "total_cum_ret_pct": 88.93,
+        "ann_ret_pct": 3.4,
+        "sharpe": 0.306,
+        "max_dd_pct": -13.61,
+        "final_equity": 1.1017
+      },
+      "Short_x_bull_ma": {
+        "n_trades": 1425,
+        "win_rate": 42.39,
+        "mean_ret_pct": -0.543,
+        "median_ret_pct": -0.61,
+        "profit_factor": 0.699,
+        "total_cum_ret_pct": -773.73,
+        "ann_ret_pct": -17.3,
+        "sharpe": -1.197,
+        "max_dd_pct": -45.8,
+        "final_equity": 0.5773
+      },
+      "Short_x_neutral_ma": {
+        "n_trades": 787,
+        "win_rate": 46.51,
+        "mean_ret_pct": -0.354,
+        "median_ret_pct": -0.268,
+        "profit_factor": 0.822,
+        "total_cum_ret_pct": -278.32,
+        "ann_ret_pct": -8.89,
+        "sharpe": -0.738,
+        "max_dd_pct": -31.32,
+        "final_equity": 0.764
+      },
+      "Short_x_bear_ma": {
+        "n_trades": 422,
+        "win_rate": 45.5,
+        "mean_ret_pct": -0.472,
+        "median_ret_pct": -0.563,
+        "profit_factor": 0.774,
+        "total_cum_ret_pct": -199.16,
+        "ann_ret_pct": -6.92,
+        "sharpe": -0.817,
+        "max_dd_pct": -29.83,
+        "final_equity": 0.8128
+      }
+    },
+    "matrix_full_2016_2026": {
+      "Long_x_bull_ma": {
+        "n_trades": 4473,
+        "win_rate": 54.42,
+        "mean_ret_pct": 0.298,
+        "median_ret_pct": 0.332,
+        "profit_factor": 1.218,
+        "total_cum_ret_pct": 1333.03
+      },
+      "Long_x_neutral_ma": {
+        "n_trades": 3278,
+        "win_rate": 53.26,
+        "mean_ret_pct": 0.077,
+        "median_ret_pct": 0.265,
+        "profit_factor": 1.045,
+        "total_cum_ret_pct": 252.69
+      },
+      "Long_x_bear_ma": {
+        "n_trades": 1907,
+        "win_rate": 54.75,
+        "mean_ret_pct": 0.414,
+        "median_ret_pct": 0.461,
+        "profit_factor": 1.228,
+        "total_cum_ret_pct": 790.29
+      },
+      "Short_x_bull_ma": {
+        "n_trades": 5990,
+        "win_rate": 41.87,
+        "mean_ret_pct": -0.569,
+        "median_ret_pct": -0.561,
+        "profit_factor": 0.66,
+        "total_cum_ret_pct": -3407.43
+      },
+      "Short_x_neutral_ma": {
+        "n_trades": 3255,
+        "win_rate": 44.58,
+        "mean_ret_pct": -0.33,
+        "median_ret_pct": -0.397,
+        "profit_factor": 0.81,
+        "total_cum_ret_pct": -1075.54
+      },
+      "Short_x_bear_ma": {
+        "n_trades": 1678,
+        "win_rate": 41.36,
+        "mean_ret_pct": -0.772,
+        "median_ret_pct": -0.835,
+        "profit_factor": 0.654,
+        "total_cum_ret_pct": -1295.12
+      }
+    },
+    "combos_test_2024_2026": {
+      "All_Raw": {
+        "n_trades": 5112,
+        "win_rate": 47.99,
+        "mean_ret_pct": -0.212,
+        "median_ret_pct": -0.184,
+        "profit_factor": 0.882,
+        "total_cum_ret_pct": -1085.63,
+        "ann_ret_pct": -12.9,
+        "sharpe": -1.474,
+        "max_dd_pct": -36.66,
+        "final_equity": 0.6707
+      },
+      "Trend_Aligned (L+Bull & S+Bear)": {
+        "n_trades": 1582,
+        "win_rate": 50.38,
+        "mean_ret_pct": -0.089,
+        "median_ret_pct": 0.029,
+        "profit_factor": 0.947,
+        "total_cum_ret_pct": -140.73,
+        "ann_ret_pct": -4.95,
+        "sharpe": -0.374,
+        "max_dd_pct": -30.97,
+        "final_equity": 0.8634
+      },
+      "Counter_Trend (L+Bear & S+Bull)": {
+        "n_trades": 1963,
+        "win_rate": 44.52,
+        "mean_ret_pct": -0.349,
+        "median_ret_pct": -0.466,
+        "profit_factor": 0.807,
+        "total_cum_ret_pct": -684.8,
+        "ann_ret_pct": -14.43,
+        "sharpe": -1.007,
+        "max_dd_pct": -37.95,
+        "final_equity": 0.6372
+      },
+      "Long_Bull_Only": {
+        "n_trades": 1160,
+        "win_rate": 52.16,
+        "mean_ret_pct": 0.05,
+        "median_ret_pct": 0.152,
+        "profit_factor": 1.033,
+        "total_cum_ret_pct": 58.42,
+        "ann_ret_pct": 0.54,
+        "sharpe": 0.04,
+        "max_dd_pct": -20.94,
+        "final_equity": 1.0156
+      },
+      "Short_Bear_Only": {
+        "n_trades": 422,
+        "win_rate": 45.5,
+        "mean_ret_pct": -0.472,
+        "median_ret_pct": -0.563,
+        "profit_factor": 0.774,
+        "total_cum_ret_pct": -199.16,
+        "ann_ret_pct": -6.92,
+        "sharpe": -0.817,
+        "max_dd_pct": -29.83,
+        "final_equity": 0.8128
+      },
+      "ML_Only": {
+        "n_trades": 2400,
+        "win_rate": 51.21,
+        "mean_ret_pct": 0.002,
+        "median_ret_pct": 0.075,
+        "profit_factor": 1.001,
+        "total_cum_ret_pct": 4.96,
+        "ann_ret_pct": -4.48,
+        "sharpe": -0.283,
+        "max_dd_pct": -28.36,
+        "final_equity": 0.876
+      },
+      "Trend_Aligned + ML": {
+        "n_trades": 971,
+        "win_rate": 51.6,
+        "mean_ret_pct": 0.025,
+        "median_ret_pct": 0.089,
+        "profit_factor": 1.016,
+        "total_cum_ret_pct": 23.84,
+        "ann_ret_pct": -0.51,
+        "sharpe": -0.041,
+        "max_dd_pct": -22.92,
+        "final_equity": 0.9852
+      },
+      "Long_Bull + ML": {
+        "n_trades": 934,
+        "win_rate": 52.25,
+        "mean_ret_pct": 0.061,
+        "median_ret_pct": 0.138,
+        "profit_factor": 1.04,
+        "total_cum_ret_pct": 56.78,
+        "ann_ret_pct": 0.45,
+        "sharpe": 0.035,
+        "max_dd_pct": -21.48,
+        "final_equity": 1.013
+      }
+    }
+  },
+  "chart_pattern": {
+    "task": "chart_pattern",
+    "horizon_days": 20,
+    "ml_threshold": 0.54,
+    "matrix_test_2024_2026": {
+      "Long_x_bull_ma": {
+        "n_trades": 2017,
+        "win_rate": 55.73,
+        "mean_ret_pct": 1.087,
+        "median_ret_pct": 0.794,
+        "profit_factor": 1.446,
+        "total_cum_ret_pct": 2192.01,
+        "ann_ret_pct": 5.55,
+        "sharpe": 0.35,
+        "max_dd_pct": -20.76,
+        "final_equity": 1.169
+      },
+      "Long_x_neutral_ma": {
+        "n_trades": 744,
+        "win_rate": 61.96,
+        "mean_ret_pct": 2.965,
+        "median_ret_pct": 2.65,
+        "profit_factor": 2.184,
+        "total_cum_ret_pct": 2206.24,
+        "ann_ret_pct": 25.19,
+        "sharpe": 1.325,
+        "max_dd_pct": -22.29,
+        "final_equity": 1.9155
+      },
+      "Long_x_bear_ma": {
+        "n_trades": 212,
+        "win_rate": 57.55,
+        "mean_ret_pct": 4.964,
+        "median_ret_pct": 2.164,
+        "profit_factor": 2.652,
+        "total_cum_ret_pct": 1052.4,
+        "ann_ret_pct": 17.33,
+        "sharpe": 1.073,
+        "max_dd_pct": -13.99,
+        "final_equity": 1.5876
+      },
+      "Short_x_bull_ma": {
+        "n_trades": 368,
+        "win_rate": 40.76,
+        "mean_ret_pct": -1.449,
+        "median_ret_pct": -1.389,
+        "profit_factor": 0.598,
+        "total_cum_ret_pct": -533.27,
+        "ann_ret_pct": -7.92,
+        "sharpe": -0.534,
+        "max_dd_pct": -30.25,
+        "final_equity": 0.7877
+      },
+      "Short_x_neutral_ma": {
+        "n_trades": 672,
+        "win_rate": 47.62,
+        "mean_ret_pct": -0.93,
+        "median_ret_pct": -0.503,
+        "profit_factor": 0.754,
+        "total_cum_ret_pct": -624.73,
+        "ann_ret_pct": -12.24,
+        "sharpe": -0.541,
+        "max_dd_pct": -39.81,
+        "final_equity": 0.6854
+      },
+      "Short_x_bear_ma": {
+        "n_trades": 650,
+        "win_rate": 40.0,
+        "mean_ret_pct": -3.004,
+        "median_ret_pct": -2.571,
+        "profit_factor": 0.473,
+        "total_cum_ret_pct": -1952.52,
+        "ann_ret_pct": -14.52,
+        "sharpe": -0.659,
+        "max_dd_pct": -45.7,
+        "final_equity": 0.6352
+      }
+    },
+    "matrix_full_2016_2026": {
+      "Long_x_bull_ma": {
+        "n_trades": 7850,
+        "win_rate": 58.9,
+        "mean_ret_pct": 1.482,
+        "median_ret_pct": 1.267,
+        "profit_factor": 1.678,
+        "total_cum_ret_pct": 11636.38
+      },
+      "Long_x_neutral_ma": {
+        "n_trades": 3217,
+        "win_rate": 58.19,
+        "mean_ret_pct": 1.363,
+        "median_ret_pct": 1.703,
+        "profit_factor": 1.486,
+        "total_cum_ret_pct": 4385.61
+      },
+      "Long_x_bear_ma": {
+        "n_trades": 1017,
+        "win_rate": 59.69,
+        "mean_ret_pct": 3.009,
+        "median_ret_pct": 2.036,
+        "profit_factor": 2.228,
+        "total_cum_ret_pct": 3060.47
+      },
+      "Short_x_bull_ma": {
+        "n_trades": 1701,
+        "win_rate": 37.33,
+        "mean_ret_pct": -1.987,
+        "median_ret_pct": -1.966,
+        "profit_factor": 0.473,
+        "total_cum_ret_pct": -3380.45
+      },
+      "Short_x_neutral_ma": {
+        "n_trades": 2395,
+        "win_rate": 44.89,
+        "mean_ret_pct": -1.044,
+        "median_ret_pct": -0.881,
+        "profit_factor": 0.709,
+        "total_cum_ret_pct": -2499.68
+      },
+      "Short_x_bear_ma": {
+        "n_trades": 2273,
+        "win_rate": 37.35,
+        "mean_ret_pct": -3.077,
+        "median_ret_pct": -2.659,
+        "profit_factor": 0.453,
+        "total_cum_ret_pct": -6994.24
+      }
+    },
+    "combos_test_2024_2026": {
+      "All_Raw": {
+        "n_trades": 4663,
+        "win_rate": 52.26,
+        "mean_ret_pct": 0.502,
+        "median_ret_pct": 0.395,
+        "profit_factor": 1.156,
+        "total_cum_ret_pct": 2340.14,
+        "ann_ret_pct": 5.76,
+        "sharpe": 0.569,
+        "max_dd_pct": -12.41,
+        "final_equity": 1.1758
+      },
+      "Trend_Aligned (L+Bull & S+Bear)": {
+        "n_trades": 2667,
+        "win_rate": 51.89,
+        "mean_ret_pct": 0.09,
+        "median_ret_pct": 0.262,
+        "profit_factor": 1.028,
+        "total_cum_ret_pct": 239.49,
+        "ann_ret_pct": -2.1,
+        "sharpe": -0.143,
+        "max_dd_pct": -28.99,
+        "final_equity": 0.9405
+      },
+      "Counter_Trend (L+Bear & S+Bull)": {
+        "n_trades": 580,
+        "win_rate": 46.9,
+        "mean_ret_pct": 0.895,
+        "median_ret_pct": -0.743,
+        "profit_factor": 1.264,
+        "total_cum_ret_pct": 519.13,
+        "ann_ret_pct": 9.63,
+        "sharpe": 0.614,
+        "max_dd_pct": -25.46,
+        "final_equity": 1.3046
+      },
+      "Long_Bull_Only": {
+        "n_trades": 2017,
+        "win_rate": 55.73,
+        "mean_ret_pct": 1.087,
+        "median_ret_pct": 0.794,
+        "profit_factor": 1.446,
+        "total_cum_ret_pct": 2192.01,
+        "ann_ret_pct": 5.55,
+        "sharpe": 0.35,
+        "max_dd_pct": -20.76,
+        "final_equity": 1.169
+      },
+      "Short_Bear_Only": {
+        "n_trades": 650,
+        "win_rate": 40.0,
+        "mean_ret_pct": -3.004,
+        "median_ret_pct": -2.571,
+        "profit_factor": 0.473,
+        "total_cum_ret_pct": -1952.52,
+        "ann_ret_pct": -14.52,
+        "sharpe": -0.659,
+        "max_dd_pct": -45.7,
+        "final_equity": 0.6352
+      },
+      "ML_Only": {
+        "n_trades": 1653,
+        "win_rate": 57.41,
+        "mean_ret_pct": 1.737,
+        "median_ret_pct": 1.177,
+        "profit_factor": 1.621,
+        "total_cum_ret_pct": 2871.4,
+        "ann_ret_pct": 13.31,
+        "sharpe": 0.916,
+        "max_dd_pct": -16.62,
+        "final_equity": 1.4353
+      },
+      "Trend_Aligned + ML": {
+        "n_trades": 1081,
+        "win_rate": 55.32,
+        "mean_ret_pct": 0.802,
+        "median_ret_pct": 0.561,
+        "profit_factor": 1.301,
+        "total_cum_ret_pct": 866.93,
+        "ann_ret_pct": 0.26,
+        "sharpe": 0.015,
+        "max_dd_pct": -30.71,
+        "final_equity": 1.0075
+      },
+      "Long_Bull + ML": {
+        "n_trades": 1045,
+        "win_rate": 55.31,
+        "mean_ret_pct": 0.858,
+        "median_ret_pct": 0.549,
+        "profit_factor": 1.334,
+        "total_cum_ret_pct": 896.65,
+        "ann_ret_pct": 0.47,
+        "sharpe": 0.027,
+        "max_dd_pct": -30.21,
+        "final_equity": 1.0136
+      }
+    }
+  }
+}

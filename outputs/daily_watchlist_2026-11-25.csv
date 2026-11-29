@@ -1,0 +1,11 @@
+Rank,Ticker,Pattern,MA_Regime,ML_WinP,Close,Close_SL,Risk%,Runner(+1.5R),"Call(70Δ,75d)",Est_Call$,Est_IV%
+1,OKTA,double_bottom,neutral_ma,70.0%,201.77,171.5,-15.0%,247.17,$180C,47.02,100%
+2,CMG,rounding_bottom,neutral_ma,68.5%,37.4,31.79,-15.0%,45.82,$34C,5.6,54%
+3,CSGP,double_bottom,neutral_ma,66.8%,34.02,28.92,-15.0%,41.67,$31C,5.74,66%
+4,RCL,ascending_channel,neutral_ma,66.1%,314.11,291.37,-7.2%,348.23,$285C,51.38,62%
+5,EFX,cup_and_handle,neutral_ma,64.3%,185.68,173.31,-6.7%,204.23,$174C,20.15,38%
+6,PTC,bull_flag,bull_ma,78.5%,196.0,188.16,-4.0%,207.76,$191C,9.28,15%
+7,HIG,cup_and_handle,neutral_ma,63.1%,139.78,133.5,-4.5%,149.21,$135C,8.85,21%
+8,PCG,ascending_triangle,neutral_ma,62.7%,14.26,12.74,-10.7%,16.54,$14C,0.85,25%
+9,T,inverse_head_and_shoulders,neutral_ma,62.6%,22.97,20.35,-11.4%,26.9,$22C,1.55,21%
+10,GNRC,double_bottom,bear_ma,61.8%,203.99,173.39,-15.0%,249.89,$180C,46.56,94%

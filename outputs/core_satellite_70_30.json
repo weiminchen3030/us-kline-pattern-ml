@@ -1,0 +1,65 @@
+{
+  "SPY_BuyHold": {
+    "ann_ret_pct": 16.77,
+    "sharpe": 1.043,
+    "max_dd_pct": -18.76,
+    "calmar": 0.894,
+    "final_equity": 1.566
+  },
+  "100%_Stock_B2 (500ML NoGate)": {
+    "ann_ret_pct": 28.2,
+    "sharpe": 1.639,
+    "max_dd_pct": -18.53,
+    "calmar": 1.522,
+    "final_equity": 2.0517
+  },
+  "100%_Stock_A1 (31ML SPYGate)": {
+    "ann_ret_pct": 27.4,
+    "sharpe": 1.745,
+    "max_dd_pct": -22.31,
+    "calmar": 1.228,
+    "final_equity": 2.0148
+  },
+  "70%B2_Stock + 30%A1_Call(70\u0394,60d) [MonthlyRebal]": {
+    "ann_ret_pct": 84.04,
+    "sharpe": 1.476,
+    "max_dd_pct": -43.95,
+    "calmar": 1.912,
+    "final_equity": 5.8396
+  },
+  "70%A1_Stock + 30%A1_Call(70\u0394,60d) [MonthlyRebal]": {
+    "ann_ret_pct": 69.49,
+    "sharpe": 1.196,
+    "max_dd_pct": -44.02,
+    "calmar": 1.578,
+    "final_equity": 4.6009
+  },
+  "70%B2_Stock + 30%A1_Call(55\u0394,60d) [MonthlyRebal]": {
+    "ann_ret_pct": 80.16,
+    "sharpe": 1.114,
+    "max_dd_pct": -53.34,
+    "calmar": 1.503,
+    "final_equity": 5.4905
+  },
+  "70%A1_Stock + 30%A1_Call(80\u0394,90d) [MonthlyRebal]": {
+    "ann_ret_pct": 33.3,
+    "sharpe": 0.832,
+    "max_dd_pct": -40.13,
+    "calmar": 0.83,
+    "final_equity": 2.297
+  },
+  "70%B2_Stock + 30%A1_Call(70\u0394,60d) [NoRebal]": {
+    "ann_ret_pct": 37.12,
+    "sharpe": 0.513,
+    "max_dd_pct": -69.92,
+    "calmar": 0.531,
+    "final_equity": 2.4921
+  },
+  "70%A1_Stock + 30%A1_Call(70\u0394,60d) [NoRebal]": {
+    "ann_ret_pct": 30.46,
+    "sharpe": 0.398,
+    "max_dd_pct": -72.19,
+    "calmar": 0.422,
+    "final_equity": 2.1579
+  }
+}

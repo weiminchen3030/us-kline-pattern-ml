@@ -1,0 +1,180 @@
+{
+  "generated_at": "2026-11-28T21:48:54",
+  "capital_usd": 5000.0,
+  "core_budget_usd": 3500.0,
+  "option_budget_usd": 1500.0,
+  "spy_gate": {
+    "as_of_date": "2026-11-27",
+    "spy_close": 728.32,
+    "status": "RED",
+    "chart_bear_days_left": 5,
+    "short_bear_days_left": 5,
+    "advice": "SPY Chart Bear Gate ACTIVE (5d cooldown left) -> PAUSE 30% Option Satellite; 70% B2 Stock Core still active."
+  },
+  "core_stock_picks_b2": [
+    {
+      "Rank": 1,
+      "Ticker": "CCL",
+      "Pattern": "ascending_channel",
+      "MA": "neutral_ma",
+      "ML(B2)": "61.7%",
+      "Close": 28.15,
+      "Close_SL": 26.14,
+      "Risk%": "-7.1%",
+      "+1.5R_Trail": 31.16,
+      "Slot_USD": 700.0
+    },
+    {
+      "Rank": 2,
+      "Ticker": "QCOM",
+      "Pattern": "double_bottom",
+      "MA": "neutral_ma",
+      "ML(B2)": "58.2%",
+      "Close": 179.27,
+      "Close_SL": 152.38,
+      "Risk%": "-15.0%",
+      "+1.5R_Trail": 219.61,
+      "Slot_USD": 700.0
+    },
+    {
+      "Rank": 3,
+      "Ticker": "RCL",
+      "Pattern": "ascending_channel",
+      "MA": "neutral_ma",
+      "ML(B2)": "57.8%",
+      "Close": 315.35,
+      "Close_SL": 291.47,
+      "Risk%": "-7.6%",
+      "+1.5R_Trail": 351.17,
+      "Slot_USD": 700.0
+    },
+    {
+      "Rank": 4,
+      "Ticker": "BEN",
+      "Pattern": "inverse_head_and_shoulders",
+      "MA": "neutral_ma",
+      "ML(B2)": "57.2%",
+      "Close": 34.18,
+      "Close_SL": 30.59,
+      "Risk%": "-10.5%",
+      "+1.5R_Trail": 39.56,
+      "Slot_USD": 700.0
+    },
+    {
+      "Rank": 5,
+      "Ticker": "NXPI",
+      "Pattern": "double_bottom",
+      "MA": "neutral_ma",
+      "ML(B2)": "56.9%",
+      "Close": 253.19,
+      "Close_SL": 222.9,
+      "Risk%": "-12.0%",
+      "+1.5R_Trail": 298.62,
+      "Slot_USD": 700.0
+    },
+    {
+      "Rank": 6,
+      "Ticker": "VTR",
+      "Pattern": "cup_and_handle",
+      "MA": "neutral_ma",
+      "ML(B2)": "56.5%",
+      "Close": 88.59,
+      "Close_SL": 85.05,
+      "Risk%": "-4.0%",
+      "+1.5R_Trail": 93.91,
+      "Slot_USD": 700.0
+    },
+    {
+      "Rank": 7,
+      "Ticker": "IVZ",
+      "Pattern": "triple_bottom",
+      "MA": "bear_ma",
+      "ML(B2)": "56.2%",
+      "Close": 28.99,
+      "Close_SL": 25.96,
+      "Risk%": "-10.5%",
+      "+1.5R_Trail": 33.54,
+      "Slot_USD": 700.0
+    },
+    {
+      "Rank": 8,
+      "Ticker": "LUV",
+      "Pattern": "double_bottom",
+      "MA": "neutral_ma",
+      "ML(B2)": "55.8%",
+      "Close": 47.21,
+      "Close_SL": 40.13,
+      "Risk%": "-15.0%",
+      "+1.5R_Trail": 57.83,
+      "Slot_USD": 700.0
+    }
+  ],
+  "option_satellite_picks_a1": [
+    {
+      "Rank": 1,
+      "Ticker": "CCL",
+      "Pattern": "ascending_channel",
+      "MA": "neutral_ma",
+      "ML(A1)": "67.3%",
+      "Close": 28.15,
+      "Close_SL": 26.14,
+      "Plan_B+C_Order": "BUY 2x 27C (60d)",
+      "Est_1c_USD": 358
+    },
+    {
+      "Rank": 2,
+      "Ticker": "CMG",
+      "Pattern": "rounding_bottom",
+      "MA": "neutral_ma",
+      "ML(A1)": "66.4%",
+      "Close": 37.32,
+      "Close_SL": 31.72,
+      "Plan_B+C_Order": "BUY 2x 36C (60d)",
+      "Est_1c_USD": 345
+    },
+    {
+      "Rank": 3,
+      "Ticker": "WYNN",
+      "Pattern": "rounding_bottom",
+      "MA": "neutral_ma",
+      "ML(A1)": "66.1%",
+      "Close": 89.39,
+      "Close_SL": 75.98,
+      "Plan_B+C_Order": "SPREAD 1x 85/107C (60d)",
+      "Est_1c_USD": 782
+    },
+    {
+      "Rank": 4,
+      "Ticker": "WEC",
+      "Pattern": "ascending_channel",
+      "MA": "neutral_ma",
+      "ML(A1)": "65.3%",
+      "Close": 119.08,
+      "Close_SL": 113.68,
+      "Plan_B+C_Order": "BUY 1x 117.5C (60d)",
+      "Est_1c_USD": 498
+    },
+    {
+      "Rank": 5,
+      "Ticker": "CSGP",
+      "Pattern": "double_bottom",
+      "MA": "neutral_ma",
+      "ML(A1)": "65.3%",
+      "Close": 34.92,
+      "Close_SL": 29.68,
+      "Plan_B+C_Order": "BUY 1x 33C (60d)",
+      "Est_1c_USD": 486
+    },
+    {
+      "Rank": 6,
+      "Ticker": "EVRG",
+      "Pattern": "ascending_channel",
+      "MA": "neutral_ma",
+      "ML(A1)": "63.1%",
+      "Close": 87.64,
+      "Close_SL": 84.13,
+      "Plan_B+C_Order": "BUY 2x 86C (60d)",
+      "Est_1c_USD": 347
+    }
+  ]
+}

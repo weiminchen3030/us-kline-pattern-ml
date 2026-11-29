@@ -1,0 +1,28 @@
+============================================================================================
+ PLAN B+C SMART HYBRID DAILY BOT | Date: 2026-11-27 | Capital: USD 5,000
+ Allocation: 70% Core Stock (USD 3,500 / 5 slots = USD 700/slot)
+             30% Option Sat (USD 1,500 / 2 slots = USD 750/slot)
+ SPY Close: USD 728.32 | Gate: [RED] SPY Chart Bear Gate ACTIVE (5d cooldown left) -> PAUSE 30% Option Satellite; 70% B2 Stock Core still active.
+============================================================================================
+
+--- [1] 70% STOCK CORE (Model B2: 500-Stock ML | Always Active | Trail 2.5x ATR, 40d Stag) ---
+ Rank Ticker                    Pattern         MA ML(B2)  Close  Close_SL  Risk%  +1.5R_Trail  Slot_USD
+    1    CCL          ascending_channel neutral_ma  61.7%  28.15     26.14  -7.1%        31.16     700.0
+    2   QCOM              double_bottom neutral_ma  58.2% 179.27    152.38 -15.0%       219.61     700.0
+    3    RCL          ascending_channel neutral_ma  57.8% 315.35    291.47  -7.6%       351.17     700.0
+    4    BEN inverse_head_and_shoulders neutral_ma  57.2%  34.18     30.59 -10.5%        39.56     700.0
+    5   NXPI              double_bottom neutral_ma  56.9% 253.19    222.90 -12.0%       298.62     700.0
+    6    VTR             cup_and_handle neutral_ma  56.5%  88.59     85.05  -4.0%        93.91     700.0
+    7    IVZ              triple_bottom    bear_ma  56.2%  28.99     25.96 -10.5%        33.54     700.0
+    8    LUV              double_bottom neutral_ma  55.8%  47.21     40.13 -15.0%        57.83     700.0
+
+--- [2] 30% OPTION SATELLITE (Model A1: 31-Stock ML | ONLY OPEN ON GREEN GATE! Current: RED) ---
+ Rank Ticker           Pattern         MA ML(A1)  Close  Close_SL          Plan_B+C_Order  Est_1c_USD
+    1    CCL ascending_channel neutral_ma  67.3%  28.15     26.14        BUY 2x 27C (60d)         358
+    2    CMG   rounding_bottom neutral_ma  66.4%  37.32     31.72        BUY 2x 36C (60d)         345
+    3   WYNN   rounding_bottom neutral_ma  66.1%  89.39     75.98 SPREAD 1x 85/107C (60d)         782
+    4    WEC ascending_channel neutral_ma  65.3% 119.08    113.68     BUY 1x 117.5C (60d)         498
+    5   CSGP     double_bottom neutral_ma  65.3%  34.92     29.68        BUY 1x 33C (60d)         486
+    6   EVRG ascending_channel neutral_ma  63.1%  87.64     84.13        BUY 2x 86C (60d)         347
+
+Monthly Reminder: On the 1st trading day of each month, rebalance back to 70% Stock Core / 30% Option Satellite.
