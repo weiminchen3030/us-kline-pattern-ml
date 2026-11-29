@@ -34,8 +34,9 @@ python run_daily_bot.py --capital 10000 --core-slots 7 --opt-slots 3 --refresh
 
 ## 產出檔案（供 Grok Bot 直接讀取推播）
 執行完畢後會自動更新 `deploy_bot/outputs/`：
-- `latest_signal.json`：結構化 JSON（含 SPY 燈號、正股 Top 8、選擇權 Top 6 與完整價位，方便 Bot 解析）
+- `latest_signal.json`：結構化 JSON（含 SPY 燈號、SPY/QQQ 大盤 Setup、正股 Top 8、選擇權 Top 6 與完整價位）
 - `latest_summary.txt`：可直接發送到聊天室的純文字日報
+- `market_spy_qqq.png`：**SPY & QQQ 大盤 K 線圖**（含 100 日走勢、MA5/20/60/120 多空帶、最新型態與大盤燈號）
 - `top_core_stocks.png`：**70% 正股底倉（`B2`）前 6 名 K 線圖**（含 MA5/20/60/120 多空帶、最外沿型態線、SL 與 +1.5R 線）
 - `top_option_picks.png`：**30% 選擇權衛星（`A1`）前 6 名 K 線圖**（含單買 Call 或多頭價差下單建議、SL 與 +1.5R 線）
 

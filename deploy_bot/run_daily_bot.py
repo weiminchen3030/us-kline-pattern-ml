@@ -126,17 +126,23 @@ def fetch_sp500_tickers() -> list[str]:
     return sorted(list(set(str(s).strip().replace(".", "-") for s in df["Symbol"].tolist())))
 
 
-def refresh_market_data() -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+def _download_single_etf(symbol: str, start_dt: str, end_dt: str) -> pd.DataFrame:
+    dl = yf.download(symbol, start=start_dt, end=end_dt, interval="1d", auto_adjust=True, progress=False)
+    if isinstance(dl.columns, pd.MultiIndex):
+        dl.columns = dl.columns.get_level_values(0)
+    df = dl[["Open", "High", "Low", "Close", "Volume"]].dropna().copy()
+    df.index = pd.to_datetime(df.index).tz_localize(None)
+    df.to_csv(DATA_DIR / f"{symbol}.csv")
+    return df
+
+
+def refresh_market_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:
     start_dt = (datetime.today() - timedelta(days=520)).strftime("%Y-%m-%d")
     end_dt = (datetime.today() + timedelta(days=1)).strftime("%Y-%m-%d")
 
-    logger.info("Downloading latest SPY daily data...")
-    spy_dl = yf.download("SPY", start=start_dt, end=end_dt, interval="1d", auto_adjust=True, progress=False)
-    if isinstance(spy_dl.columns, pd.MultiIndex):
-        spy_dl.columns = spy_dl.columns.get_level_values(0)
-    spy_raw = spy_dl[["Open", "High", "Low", "Close", "Volume"]].dropna().copy()
-    spy_raw.index = pd.to_datetime(spy_raw.index).tz_localize(None)
-    spy_raw.to_csv(DATA_DIR / "SPY.csv")
+    logger.info("Downloading latest SPY & QQQ daily data...")
+    spy_raw = _download_single_etf("SPY", start_dt, end_dt)
+    qqq_raw = _download_single_etf("QQQ", start_dt, end_dt)
 
     tickers = fetch_sp500_tickers()
     logger.info(f"Batch downloading {len(tickers)} S&P 500 tickers ({start_dt} to {end_dt})...")
@@ -174,17 +180,104 @@ def refresh_market_data() -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
 
     pd.to_pickle(data, DATA_DIR / "sp500_cache.pkl")
     logger.info(f"Cached {len(data)} S&P 500 tickers -> {DATA_DIR / 'sp500_cache.pkl'}")
-    return spy_raw, data
+    return spy_raw, qqq_raw, data
 
 
-def load_market_data(refresh: bool = False) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+def load_market_data(refresh: bool = False) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:
     spy_path = DATA_DIR / "SPY.csv"
+    qqq_path = DATA_DIR / "QQQ.csv"
     sp_path = DATA_DIR / "sp500_cache.pkl"
     if refresh or not (spy_path.exists() and sp_path.exists()):
         return refresh_market_data()
     spy_raw = pd.read_csv(spy_path, index_col=0, parse_dates=True)
+    if not qqq_path.exists():
+        start_dt = (datetime.today() - timedelta(days=520)).strftime("%Y-%m-%d")
+        end_dt = (datetime.today() + timedelta(days=1)).strftime("%Y-%m-%d")
+        qqq_raw = _download_single_etf("QQQ", start_dt, end_dt)
+    else:
+        qqq_raw = pd.read_csv(qqq_path, index_col=0, parse_dates=True)
     sp500_data = pd.read_pickle(sp_path)
-    return spy_raw, sp500_data
+    return spy_raw, qqq_raw, sp500_data
+
+
+def analyze_index_setup(symbol: str, df: pd.DataFrame, spy_ref: pd.DataFrame) -> dict:
+    """Detect latest chart setup (plus last 10d recent trigger), 5d short setup, and MA regime for SPY/QQQ."""
+    feat = add_base_features(df, spy_df=spy_ref)
+    s_df = detect_short_term_patterns(feat)
+    c = df["Close"]
+    ma20 = float(c.rolling(20).mean().iloc[-1])
+    ma60 = float(c.rolling(60).mean().iloc[-1])
+    ma120 = float(c.rolling(120).mean().iloc[-1])
+    ma_reg = "bull_ma" if (ma20 > ma60 > ma120) else ("bear_ma" if (ma120 > ma60 > ma20) else "neutral_ma")
+
+    # Latest 60d chart pattern + scan last 15 days to see recent bear/bull trigger
+    c_scan = scan_chart_patterns_for_df(feat, ticker=symbol, stride=1, min_history=max(200, len(feat) - 15))
+    latest_chart = str(c_scan["chart_pattern"].iloc[-1]) if not c_scan.empty else "none"
+    non_none_c = c_scan[c_scan["chart_pattern"] != "none"]
+    recent_chart = (
+        f"{non_none_c.iloc[-1]['chart_pattern']} ({pd.Timestamp(non_none_c.iloc[-1]['date']).strftime('%m-%d')})"
+        if not non_none_c.empty
+        else "none"
+    )
+    overlay_pat = latest_chart if latest_chart != "none" else (str(non_none_c.iloc[-1]["chart_pattern"]) if not non_none_c.empty else "none")
+
+    recent_s = s_df.iloc[-5:]
+    non_none_s = recent_s[recent_s["short_pattern"] != "none"]
+    recent_short = (
+        f"{non_none_s.iloc[-1]['short_pattern']} ({non_none_s.index[-1].strftime('%m-%d')})"
+        if not non_none_s.empty
+        else "none"
+    )
+
+    ret_1d = float(c.pct_change().iloc[-1]) * 100.0
+    ret_20d = float(c.pct_change(20).iloc[-1]) * 100.0
+    return {
+        "symbol": symbol,
+        "date": df.index[-1].strftime("%Y-%m-%d"),
+        "close": round(float(c.iloc[-1]), 2),
+        "ret_1d_pct": round(ret_1d, 2),
+        "ret_20d_pct": round(ret_20d, 2),
+        "ma_regime": ma_reg,
+        "chart_today": latest_chart,
+        "chart_recent_15d": recent_chart,
+        "short_recent_5d": recent_short,
+        "overlay_pattern": overlay_pat,
+    }
+
+
+def plot_spy_qqq(spy_raw: pd.DataFrame, qqq_raw: pd.DataFrame, spy_info: dict, qqq_info: dict, gate_info: dict, out_path: Path) -> None:
+    """Plot side-by-side 100-day SPY & QQQ K-line charts with MA ribbons and active/recent chart overlay."""
+    fig, axes = plt.subplots(1, 2, figsize=(15.0, 5.2))
+    for ax, raw, info in [(axes[0], spy_raw, spy_info), (axes[1], qqq_raw, qqq_info)]:
+        df_ma = add_ma_columns(raw)
+        ext_df = df_ma.iloc[-(CHART_WINDOW + 40):]
+        win_df = df_ma.iloc[-CHART_WINDOW:]
+        x_off = len(ext_df) - len(win_df)
+
+        draw_candlesticks(ax, ext_df)
+        if x_off > 0:
+            ax.axvline(x_off, color="#9e9e9e", ls=":", lw=1.0, alpha=0.8, zorder=4)
+        if info["overlay_pattern"] != "none":
+            _draw_chart_overlay(ax, info["overlay_pattern"], win_df, x_offset=x_off)
+
+        ax.set_title(
+            f"{info['symbol']} (${info['close']:.2f}, 1d: {info['ret_1d_pct']:+.2f}%, 20d: {info['ret_20d_pct']:+.1f}%) [{info['ma_regime']}]\n"
+            f"Chart(15d): {info['chart_recent_15d']} | Short(5d): {info['short_recent_5d']}",
+            fontsize=9.5,
+            fontweight="bold",
+        )
+        _set_date_xticks(ax, ext_df.index, n_ticks=6, fmt="%y-%m")
+
+    fig.suptitle(
+        f"Market Overview: SPY & QQQ ({gate_info['as_of_date']}) | SPY Gate: [{gate_info['status']}] ({gate_info['chart_bear_days_left']}d cooldown)",
+        fontsize=12.5,
+        fontweight="bold",
+        y=1.04,
+    )
+    add_ma_figure_legend(fig)
+    plt.tight_layout(rect=[0, 0, 1, 0.94])
+    plt.savefig(out_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
 
 
 def check_spy_gate(spy_raw: pd.DataFrame) -> dict:
@@ -293,8 +386,10 @@ def main() -> None:
     stock_slot_usd = core_budget / args.core_slots
     opt_slot_usd = opt_budget / args.opt_slots
 
-    spy_raw, sp500_data = load_market_data(refresh=args.refresh)
+    spy_raw, qqq_raw, sp500_data = load_market_data(refresh=args.refresh)
     gate_info = check_spy_gate(spy_raw)
+    spy_setup = analyze_index_setup("SPY", spy_raw, spy_raw)
+    qqq_setup = analyze_index_setup("QQQ", qqq_raw, spy_raw)
 
     # Load frozen models: B2 (500-stock ML for 70% Stock Core) & A1 (31-stock ML for 30% Option Satellite)
     b2_chart_meta = joblib.load(MODELS_DIR / "sp500_chart_pattern_return_meta.joblib")
@@ -439,8 +534,12 @@ def main() -> None:
         f" PLAN B+C SMART HYBRID DAILY BOT | Date: {gate_info['as_of_date']} | Capital: USD {args.capital:,.0f}",
         f" Allocation: 70% Core Stock (USD {core_budget:,.0f} / {args.core_slots} slots = USD {stock_slot_usd:,.0f}/slot)",
         f"             30% Option Sat (USD {opt_budget:,.0f} / {args.opt_slots} slots = USD {opt_slot_usd:,.0f}/slot)",
-        f" SPY Close: USD {gate_info['spy_close']:.2f} | Gate: [{gate_info['status']}] {gate_info['advice']}",
+        f" Gate: [{gate_info['status']}] {gate_info['advice']}",
         "=" * 92,
+        "",
+        "--- [0] MARKET INDICES (SPY & QQQ Setup) ---",
+        f" SPY: USD {spy_setup['close']:.2f} (1d {spy_setup['ret_1d_pct']:+.2f}%, 20d {spy_setup['ret_20d_pct']:+.1f}%) | MA: {spy_setup['ma_regime']} | Chart(15d): {spy_setup['chart_recent_15d']} | Short(5d): {spy_setup['short_recent_5d']}",
+        f" QQQ: USD {qqq_setup['close']:.2f} (1d {qqq_setup['ret_1d_pct']:+.2f}%, 20d {qqq_setup['ret_20d_pct']:+.1f}%) | MA: {qqq_setup['ma_regime']} | Chart(15d): {qqq_setup['chart_recent_15d']} | Short(5d): {qqq_setup['short_recent_5d']}",
         "",
         "--- [1] 70% STOCK CORE (Model B2: 500-Stock ML | Always Active | Trail 2.5x ATR, 40d Stag) ---",
     ]
@@ -497,12 +596,14 @@ def main() -> None:
         "core_budget_usd": core_budget,
         "option_budget_usd": opt_budget,
         "spy_gate": gate_info,
+        "market_indices": {"SPY": spy_setup, "QQQ": qqq_setup},
         "core_stock_picks_b2": core_records,
         "option_satellite_picks_a1": opt_records,
     }
     (OUTPUTS_DIR / "latest_signal.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     if not args.no_plot:
+        plot_spy_qqq(spy_raw, qqq_raw, spy_setup, qqq_setup, gate_info, OUTPUTS_DIR / "market_spy_qqq.png")
         if not core_df.empty:
             plot_candidates(
                 core_df, raw_store,

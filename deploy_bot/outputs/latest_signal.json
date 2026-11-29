@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T21:48:54",
+  "generated_at": "2026-11-29T00:05:40",
   "capital_usd": 5000.0,
   "core_budget_usd": 3500.0,
   "option_budget_usd": 1500.0,
@@ -10,6 +10,32 @@
     "chart_bear_days_left": 5,
     "short_bear_days_left": 5,
     "advice": "SPY Chart Bear Gate ACTIVE (5d cooldown left) -> PAUSE 30% Option Satellite; 70% B2 Stock Core still active."
+  },
+  "market_indices": {
+    "SPY": {
+      "symbol": "SPY",
+      "date": "2026-11-27",
+      "close": 728.32,
+      "ret_1d_pct": 1.62,
+      "ret_20d_pct": -5.33,
+      "ma_regime": "neutral_ma",
+      "chart_today": "none",
+      "chart_recent_15d": "head_and_shoulders (11-19)",
+      "short_recent_5d": "hanging_man (11-27)",
+      "overlay_pattern": "head_and_shoulders"
+    },
+    "QQQ": {
+      "symbol": "QQQ",
+      "date": "2026-11-27",
+      "close": 650.99,
+      "ret_1d_pct": 2.69,
+      "ret_20d_pct": -9.0,
+      "ma_regime": "bear_ma",
+      "chart_today": "none",
+      "chart_recent_15d": "none",
+      "short_recent_5d": "hammer (11-23)",
+      "overlay_pattern": "none"
+    }
   },
   "core_stock_picks_b2": [
     {

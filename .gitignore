@@ -10,6 +10,7 @@ data/sp500_ohlcv_*.pkl
 data/processed/*.pkl
 deploy_bot/data/sp500_cache.pkl
 deploy_bot/data/SPY.csv
+deploy_bot/data/QQQ.csv
 
 # Large raw CSVs (re-downloadable via data_loader.py)
 data/raw/*.csv

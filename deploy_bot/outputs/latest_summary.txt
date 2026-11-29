@@ -2,8 +2,12 @@
  PLAN B+C SMART HYBRID DAILY BOT | Date: 2026-11-27 | Capital: USD 5,000
  Allocation: 70% Core Stock (USD 3,500 / 5 slots = USD 700/slot)
              30% Option Sat (USD 1,500 / 2 slots = USD 750/slot)
- SPY Close: USD 728.32 | Gate: [RED] SPY Chart Bear Gate ACTIVE (5d cooldown left) -> PAUSE 30% Option Satellite; 70% B2 Stock Core still active.
+ Gate: [RED] SPY Chart Bear Gate ACTIVE (5d cooldown left) -> PAUSE 30% Option Satellite; 70% B2 Stock Core still active.
 ============================================================================================
+
+--- [0] MARKET INDICES (SPY & QQQ Setup) ---
+ SPY: USD 728.32 (1d +1.62%, 20d -5.3%) | MA: neutral_ma | Chart(15d): head_and_shoulders (11-19) | Short(5d): hanging_man (11-27)
+ QQQ: USD 650.99 (1d +2.69%, 20d -9.0%) | MA: bear_ma | Chart(15d): none | Short(5d): hammer (11-23)
 
 --- [1] 70% STOCK CORE (Model B2: 500-Stock ML | Always Active | Trail 2.5x ATR, 40d Stag) ---
  Rank Ticker                    Pattern         MA ML(B2)  Close  Close_SL  Risk%  +1.5R_Trail  Slot_USD
