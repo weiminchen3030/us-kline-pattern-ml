@@ -1,15 +1,17 @@
 {
-  "generated_at": "2026-11-29T11:11:50",
+  "generated_at": "2026-11-29T12:37:50",
   "capital_usd": 5000.0,
   "core_budget_usd": 3500.0,
   "option_budget_usd": 1500.0,
   "spy_gate": {
     "as_of_date": "2026-11-27",
     "spy_close": 728.32,
+    "spy_ma60": 757.83,
+    "spy_above_ma60": false,
     "status": "RED",
     "chart_bear_days_left": 5,
     "short_bear_days_left": 5,
-    "advice": "SPY Chart Bear Gate ACTIVE (5d cooldown left) -> PAUSE 30% Option Satellite; 70% B2 Stock Core still active."
+    "advice": "SPY RED GATE [SPY (728.32) < MA60 (757.83), Chart Bear Cooldown (5d left)] -> PAUSE Option Satellite; B2 Stock Core still active."
   },
   "market_indices": {
     "SPY": {

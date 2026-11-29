@@ -398,9 +398,10 @@ def plot_spy_qqq(spy_raw: pd.DataFrame, qqq_raw: pd.DataFrame, spy_info: dict, q
         )
         _set_date_xticks(ax, ext_df.index, n_ticks=6, fmt="%y-%m")
 
+    ma60_lbl = "SPY>MA60" if gate_info.get("spy_above_ma60", True) else "SPY<MA60"
     fig.suptitle(
-        f"Market Overview: SPY & QQQ ({gate_info['as_of_date']}) | SPY Gate: [{gate_info['status']}] ({gate_info['chart_bear_days_left']}d cooldown)",
-        fontsize=12.5,
+        f"Market Overview: SPY & QQQ ({gate_info['as_of_date']}) | SPY Gate: [{gate_info['status']}] ({ma60_lbl}, {gate_info['chart_bear_days_left']}d pat cooldown)",
+        fontsize=12.0,
         fontweight="bold",
         y=1.04,
     )
@@ -411,7 +412,7 @@ def plot_spy_qqq(spy_raw: pd.DataFrame, qqq_raw: pd.DataFrame, spy_info: dict, q
 
 
 def check_spy_gate(spy_raw: pd.DataFrame) -> dict:
-    """Compute SPY Short-Term Bear Gate (5d) and Chart Bear Gate (10d)."""
+    """Compute dual SPY Gate: Macro Trend (SPY > MA60) + Chart Bear (10d) + Short Bear (5d)."""
     feat = add_base_features(spy_raw, spy_df=spy_raw)
     s_df = detect_short_term_patterns(feat)
     c_df = scan_chart_patterns_for_df(feat, ticker="SPY", stride=1, min_history=max(200, len(feat) - 40))
@@ -432,19 +433,31 @@ def check_spy_gate(spy_raw: pd.DataFrame) -> dict:
             rem_s = max(0, rem_s - 1)
             rem_c = max(0, rem_c - 1)
 
+    spy_close = float(spy_raw["Close"].iloc[-1])
+    spy_ma60 = float(spy_raw["Close"].rolling(60).mean().iloc[-1])
+    above_ma60 = spy_close > spy_ma60
+
+    reasons = []
+    if not above_ma60:
+        reasons.append(f"SPY ({spy_close:.2f}) < MA60 ({spy_ma60:.2f})")
     if rem_c > 0:
+        reasons.append(f"Chart Bear Cooldown ({rem_c}d left)")
+
+    if reasons:
         status = "RED"
-        advice = f"SPY Chart Bear Gate ACTIVE ({rem_c}d cooldown left) -> PAUSE 30% Option Satellite; 70% B2 Stock Core still active."
+        advice = f"SPY RED GATE [{', '.join(reasons)}] -> PAUSE Option Satellite; B2 Stock Core still active."
     elif rem_s > 0:
         status = "YELLOW"
-        advice = f"SPY Short-Term Bear Gate ACTIVE ({rem_s}d left) -> Chart Options OK, pause Short-Term Option fillers."
+        advice = f"SPY > MA60 ({spy_ma60:.2f}) but Short-Term Bear ({rem_s}d left) -> Chart Options OK, pause Short-Term fillers."
     else:
         status = "GREEN"
-        advice = "SPY Risk-On -> Clear to open both 70% B2 Stock Core & 30% A1 Option Satellite!"
+        advice = f"SPY > MA60 ({spy_ma60:.2f}) & No Bear Cooldown -> Risk-On! Clear for Stock Core & Option Satellite (prefer GOLDEN*/+CROSS)."
 
     return {
         "as_of_date": spy_raw.index[-1].strftime("%Y-%m-%d"),
-        "spy_close": round(float(spy_raw["Close"].iloc[-1]), 2),
+        "spy_close": round(spy_close, 2),
+        "spy_ma60": round(spy_ma60, 2),
+        "spy_above_ma60": bool(above_ma60),
         "status": status,
         "chart_bear_days_left": int(rem_c),
         "short_bear_days_left": int(rem_s),
@@ -791,7 +804,7 @@ def main() -> None:
         lines.append("No short-term bullish setups today.")
 
     lines.append("")
-    lines.append("Monthly Reminder: On the 1st trading day of each month, rebalance back to 70% Stock Core / 30% Option Satellite.")
+    lines.append("Risk Rule (10Y Validated): Lock Option profits into Stock Core monthly (One-Way Lock). NEVER drain Stock Core to refill losing Options during bear markets (SPY < MA60).")
     summary_text = "\n".join(lines)
     print("\n" + summary_text)
 

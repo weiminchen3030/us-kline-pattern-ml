@@ -2,7 +2,7 @@
  PLAN B+C SMART HYBRID DAILY BOT | Date: 2026-11-27 | Capital: USD 5,000
  Allocation: 70% Core Stock (USD 3,500 / 5 slots = USD 700/slot)
              30% Option Sat (USD 1,500 / 2 slots = USD 750/slot)
- Gate: [RED] SPY Chart Bear Gate ACTIVE (5d cooldown left) -> PAUSE 30% Option Satellite; 70% B2 Stock Core still active.
+ Gate: [RED] SPY RED GATE [SPY (728.32) < MA60 (757.83), Chart Bear Cooldown (5d left)] -> PAUSE Option Satellite; B2 Stock Core still active.
 ============================================================================================
 
 --- [0] MARKET INDICES (SPY & QQQ Setup) ---
@@ -37,4 +37,4 @@
     4   AMAT               hammer    bear_ma   56.4%                           - 322.04    296.28 -8.0% 347.80
     5   LRCX               hammer    bear_ma   55.1%                           - 192.69    177.27 -8.0% 208.11
 
-Monthly Reminder: On the 1st trading day of each month, rebalance back to 70% Stock Core / 30% Option Satellite.
+Risk Rule (10Y Validated): Lock Option profits into Stock Core monthly (One-Way Lock). NEVER drain Stock Core to refill losing Options during bear markets (SPY < MA60).
