@@ -30,13 +30,13 @@
     6   INVH     double_bottom neutral_ma  62.7%   +CROSS(3WS) +2ML  27.85     25.57       BUY 2x 27C (60d)         176
 
 --- [2B] BEAR PUT SPREADS (Model A1 Bearish Breakdown | ONLY ON RED GATE! Current: RED) ---
- Rank Ticker       Bear_Pattern         MA ML(A1)  Close  Stop_High        Put_Spread_Order  Est_1c_USD
-    1   NWSA         double_top neutral_ma  58.4%  26.30      28.40 PUT-SPD 1x 29/23P (45d)         311
-    2    DVN         double_top neutral_ma  49.2%  42.84      46.27 PUT-SPD 1x 46/38P (45d)         397
-    3    OXY         double_top neutral_ma  46.3%  54.17      58.50 PUT-SPD 1x 57/50P (45d)         342
-    4   TECH       rising_wedge    bull_ma  39.3%  72.82      78.65 PUT-SPD 1x 75/70P (45d)         228
-    5   MNST head_and_shoulders neutral_ma  38.7%  42.59      46.00 PUT-SPD 1x 45/39P (45d)         284
-    6    KEY         double_top neutral_ma  35.0%  20.50      22.14 PUT-SPD 4x 21/19P (45d)          86
+ Rank Ticker       Bear_Pattern         MA ML(A1)  Close  Stop_High  Target_TP        Put_Spread_Order  Est_1c_USD
+    1   NWSA         double_top neutral_ma  58.4%  26.30      28.40       23.0 PUT-SPD 1x 29/23P (45d)         311
+    2    DVN         double_top neutral_ma  49.2%  42.84      46.27       38.0 PUT-SPD 1x 46/38P (45d)         397
+    3    OXY         double_top neutral_ma  46.3%  54.17      58.50       50.0 PUT-SPD 1x 57/50P (45d)         342
+    4   TECH       rising_wedge    bull_ma  39.3%  72.82      78.65       70.0 PUT-SPD 1x 75/70P (45d)         228
+    5   MNST head_and_shoulders neutral_ma  38.7%  42.59      46.00       39.0 PUT-SPD 1x 45/39P (45d)         284
+    6    KEY         double_top neutral_ma  35.0%  20.50      22.14       19.0 PUT-SPD 4x 21/19P (45d)          86
 
 --- [3] SHORT-TERM LONG FILLERS (Top 5 | Multi-Short +2S/+3S Prioritized | Only if Slots Idle) ---
  Rank Ticker        Short_Pattern         MA ML_WinP                   Resonance  Close  Close_SL Risk%  +1.0R

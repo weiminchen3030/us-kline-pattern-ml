@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-29T13:58:07",
+  "generated_at": "2026-11-29T15:54:06",
   "capital_usd": 5000.0,
   "core_weight": 0.85,
   "core_budget_usd": 4250.0,
@@ -229,6 +229,7 @@
       "ML(A1)": "58.4%",
       "Close": 26.3,
       "Stop_High": 28.4,
+      "Target_TP": 23.0,
       "Put_Spread_Order": "PUT-SPD 1x 29/23P (45d)",
       "Est_1c_USD": 311
     },
@@ -240,6 +241,7 @@
       "ML(A1)": "49.2%",
       "Close": 42.84,
       "Stop_High": 46.27,
+      "Target_TP": 38.0,
       "Put_Spread_Order": "PUT-SPD 1x 46/38P (45d)",
       "Est_1c_USD": 397
     },
@@ -251,6 +253,7 @@
       "ML(A1)": "46.3%",
       "Close": 54.17,
       "Stop_High": 58.5,
+      "Target_TP": 50.0,
       "Put_Spread_Order": "PUT-SPD 1x 57/50P (45d)",
       "Est_1c_USD": 342
     },
@@ -262,6 +265,7 @@
       "ML(A1)": "39.3%",
       "Close": 72.82,
       "Stop_High": 78.65,
+      "Target_TP": 70.0,
       "Put_Spread_Order": "PUT-SPD 1x 75/70P (45d)",
       "Est_1c_USD": 228
     },
@@ -273,6 +277,7 @@
       "ML(A1)": "38.7%",
       "Close": 42.59,
       "Stop_High": 46.0,
+      "Target_TP": 39.0,
       "Put_Spread_Order": "PUT-SPD 1x 45/39P (45d)",
       "Est_1c_USD": 284
     },
@@ -284,6 +289,7 @@
       "ML(A1)": "35.0%",
       "Close": 20.5,
       "Stop_High": 22.14,
+      "Target_TP": 19.0,
       "Put_Spread_Order": "PUT-SPD 4x 21/19P (45d)",
       "Est_1c_USD": 86
     }

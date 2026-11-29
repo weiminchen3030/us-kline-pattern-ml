@@ -508,7 +508,9 @@ def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], 
 
         if is_put:
             ax.axhline(float(r["sl_px"]), xmin=0.55, xmax=0.98, color="#d32f2f", ls="--", lw=1.5, zorder=6)
+            ax.axhline(float(r["target_px"]), xmin=0.55, xmax=0.98, color="#2e7d32", ls="--", lw=1.5, zorder=6)
             ax.text(len(ext_df) - 1, float(r["sl_px"]), f" SL {r['sl_px']:.1f}", color="#d32f2f", fontsize=7.5, fontweight="bold", va="bottom", ha="right")
+            ax.text(len(ext_df) - 1, float(r["target_px"]), f" TP {r['target_px']:.1f}", color="#2e7d32", fontsize=7.5, fontweight="bold", va="top", ha="right")
             sub_line = f"ML(A1): {r['ml_prob']*100:.1f}% | {r['opt_action']} (~USD {r['opt_cost_1c']:.0f}/c)"
         else:
             ax.axhline(float(r["sl_px"]), xmin=0.55, xmax=0.98, color="#d32f2f", ls="--", lw=1.5, zorder=6)
@@ -767,7 +769,7 @@ def main() -> None:
 
         Tp = args.put_dte / 365.0
         flex_put_budget = max(opt_slot_usd * 1.15, 350.0)
-        p_actions, p_costs, p_contracts = [], [], []
+        p_actions, p_costs, p_contracts, p_targets = [], [], [], []
         for _, r in bdf.iterrows():
             px, iv = float(r["close"]), float(r["est_iv"])
             kl = round_strike(px, put_strike_for_delta(px, Tp, RISK_FREE_RATE, iv, 0.60))
@@ -776,6 +778,7 @@ def main() -> None:
                 ks = max(1.0, kl - (5.0 if px >= 200 else 2.5 if px >= 100 else 1.0))
             p_spd = max(bs_put_price(px, kl, Tp, RISK_FREE_RATE, iv) - bs_put_price(px, ks, Tp, RISK_FREE_RATE, iv), 0.05)
             c_spd = 100.0 * p_spd * (1.0 + SPREAD_HALF_SLIP) + SPREAD_FEE
+            p_targets.append(ks)
             if c_spd <= flex_put_budget:
                 nc = max(1, int(flex_put_budget // c_spd))
                 p_actions.append(f"PUT-SPD {nc}x {kl:g}/{ks:g}P ({args.put_dte}d)")
@@ -788,6 +791,7 @@ def main() -> None:
         bdf["opt_action"] = p_actions
         bdf["opt_cost_1c"] = p_costs
         bdf["contracts"] = p_contracts
+        bdf["target_px"] = p_targets
         aff_p = bdf[bdf["contracts"] >= 1].head(6).reset_index(drop=True)
         put_df = aff_p if not aff_p.empty else bdf.head(6).reset_index(drop=True)
 
@@ -860,6 +864,7 @@ def main() -> None:
             "ML(A1)": (put_df["ml_prob"] * 100).round(1).astype(str) + "%",
             "Close": put_df["close"].round(2),
             "Stop_High": put_df["sl_px"].round(2),
+            "Target_TP": put_df["target_px"].round(2),
             "Put_Spread_Order": put_df["opt_action"],
             "Est_1c_USD": put_df["opt_cost_1c"].astype(int),
         })
