@@ -28,7 +28,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from config import CHART_PATTERNS, CHART_WINDOW
+from config import CHART_PATTERNS, CHART_WINDOW, SHORT_TERM_PATTERNS
 from features import REGIME_FEATURE_COLS, add_base_features, compute_atr
 from patterns_chart import extract_window_features_and_label, scan_chart_patterns_for_df
 from patterns_short import detect_short_term_patterns
@@ -56,6 +56,52 @@ SINGLE_FEE = 0.65
 SPREAD_FEE = 1.30
 SINGLE_HALF_SPREAD = 0.010
 SPREAD_HALF_SLIP = 0.0125
+
+BULL_SHORT_PATS = [k for k, v in SHORT_TERM_PATTERNS.items() if v["bias"] == 1]
+
+# Validated from 499-stock S&P 500 OOS Confluence Backtest (2024-2026)
+GOLDEN_CS_PAIRS = {
+    ("cup_and_handle", "bullish_marubozu"),
+    ("cup_and_handle", "hammer"),
+    ("bull_flag", "bullish_marubozu"),
+    ("bull_flag", "three_white_soldiers"),
+    ("bull_flag", "piercing_line"),
+    ("bull_flag", "hammer"),
+    ("inverse_head_and_shoulders", "three_white_soldiers"),
+    ("falling_wedge", "piercing_line"),
+    ("falling_wedge", "bullish_engulfing"),
+    ("ascending_triangle", "bullish_harami"),
+}
+
+TRAP_CS_PAIRS = {
+    ("triple_bottom", "three_white_soldiers"),
+    ("triple_bottom", "inverted_hammer"),
+    ("rounding_bottom", "bullish_harami"),
+    ("rounding_bottom", "tweezer_bottom"),
+    ("cup_and_handle", "morning_star"),
+}
+
+
+def format_resonance_tag(
+    is_golden: bool,
+    is_trap: bool,
+    is_cross_5d: bool,
+    dual_ml: bool,
+    recent_short: str = "none",
+    n_short_3d: int = 0,
+) -> str:
+    tags = []
+    if is_trap:
+        tags.append("!TRAP")
+    elif is_golden:
+        tags.append("GOLDEN*")
+    elif is_cross_5d:
+        tags.append(f"+CROSS({SHORT_ABBR.get(recent_short, recent_short[:4])})")
+    if n_short_3d >= 2 and not is_golden and not is_trap:
+        tags.append(f"+{n_short_3d}S")
+    if dual_ml:
+        tags.append("+2ML")
+    return " ".join(tags) if tags else "-"
 
 
 def bs_call_price(S: float, K: float, T: float, r: float, sigma: float) -> float:
@@ -434,10 +480,11 @@ def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], 
         ax.text(len(ext_df) - 1, float(r["sl_px"]), f" SL {r['sl_px']:.1f}", color="#d32f2f", fontsize=7.5, fontweight="bold", va="top", ha="right")
         ax.text(len(ext_df) - 1, float(r["runner_1_5r"]), f" +1.5R {r['runner_1_5r']:.1f}", color="#2e7d32", fontsize=7.5, fontweight="bold", va="bottom", ha="right")
 
+        res_str = f" | {r['res_tag']}" if str(r.get("res_tag", "-")) != "-" else ""
         if is_option:
-            sub_line = f"ML(A1): {r['ml_prob']*100:.1f}% | {r['opt_action']} (~USD {r['opt_cost_1c']:.0f}/c)"
+            sub_line = f"ML(A1): {r['ml_prob']*100:.1f}% | {r['opt_action']} (~USD {r['opt_cost_1c']:.0f}/c){res_str}"
         else:
-            sub_line = f"ML(B2): {r['ml_prob']*100:.1f}% | Core Alloc: USD {r['stock_alloc']:.0f} | Trail 2.5x ATR"
+            sub_line = f"ML(B2): {r['ml_prob']*100:.1f}% | Core: USD {r['stock_alloc']:.0f} | Trail 2.5x ATR{res_str}"
 
         ax.set_title(
             f"#{int(r.name)+1} {tk} ({r['close']:.1f}) | {r['chart_pattern'].replace('_', ' ').title()} [{r['ma_regime']}]\n{sub_line}",
@@ -505,6 +552,16 @@ def main() -> None:
         low_arr = raw["Low"].to_numpy(dtype=float)
         last_idx = len(raw) - 1
 
+        # Short-term pattern scan first (so chart candidates also know 5d cross-timeframe resonance)
+        s_df = detect_short_term_patterns(feat_df)
+        pat_cols = [f"pat_{p}" for p in BULL_SHORT_PATS if f"pat_{p}" in s_df.columns]
+        tail_3 = s_df.iloc[-3:]
+        tail_5 = s_df.iloc[-5:]
+        n_short_3d = int((tail_3[pat_cols].sum(axis=0) > 0).sum()) if pat_cols else 0
+        n_short_5d = int((tail_5[pat_cols].sum(axis=0) > 0).sum()) if pat_cols else 0
+        tail_5_bull = tail_5[tail_5["short_bias"] == 1]
+        recent_short_5d = str(tail_5_bull["short_pattern"].iloc[-1]) if not tail_5_bull.empty else "none"
+
         # Chart pattern check
         win = raw.iloc[-CHART_WINDOW:]
         c_feats, c_label = extract_window_features_and_label(
@@ -516,6 +573,9 @@ def main() -> None:
         if c_label != "none" and CHART_PATTERNS.get(c_label, {}).get("bias", 0) == 1:
             row = {**c_feats, **{k: float(feat_df[k].iloc[-1]) for k in REGIME_FEATURE_COLS if k in feat_df.columns}}
             sl_px = compute_structural_sl(c_label, "chart_long", last_close, atr14, low_arr, last_idx)
+            is_cross_5d = n_short_5d >= 1
+            is_golden = (c_label, recent_short_5d) in GOLDEN_CS_PAIRS
+            is_trap = (c_label, recent_short_5d) in TRAP_CS_PAIRS
             row.update({
                 "ticker": t,
                 "date": raw.index[-1].strftime("%Y-%m-%d"),
@@ -529,12 +589,17 @@ def main() -> None:
                 "risk_pct": (last_close - sl_px) / last_close * 100.0,
                 "runner_1_5r": last_close + 1.5 * (last_close - sl_px),
                 "trail_dist_usd": 2.5 * atr14,
+                "recent_short_5d": recent_short_5d,
+                "n_short_3d": n_short_3d,
+                "n_short_5d": n_short_5d,
+                "is_cross_5d": is_cross_5d,
+                "is_golden": is_golden,
+                "is_trap": is_trap,
             })
             chart_cands.append(row)
             raw_store[t] = raw
 
         # Short-term pattern check (idle filler)
-        s_df = detect_short_term_patterns(feat_df)
         if int(s_df["short_bias"].iloc[-1]) == 1:
             s_row = s_df.iloc[-1].to_dict()
             sl_px = compute_structural_sl(str(s_row["short_pattern"]), "short_long", last_close, atr14, low_arr, last_idx)
@@ -548,24 +613,43 @@ def main() -> None:
                 "sl_px": sl_px,
                 "risk_pct": (last_close - sl_px) / last_close * 100.0,
                 "runner_1_0r": last_close + 1.0 * (last_close - sl_px),
+                "n_short_3d": n_short_3d,
+                "chart_today": c_label if CHART_PATTERNS.get(c_label, {}).get("bias", 0) == 1 else "none",
             })
             short_cands.append(s_row)
 
-    # --- 1. 70% Stock Core (Model B2: 500-Stock ML, No SPY Gate) ---
+    # --- 1. 70% Stock Core (Model B2: 500-Stock ML, No SPY Gate, with Resonance Badges) ---
     core_df = pd.DataFrame()
+    opt_df = pd.DataFrame()
     if chart_cands:
-        cdf_b2 = pd.DataFrame(chart_cands)
-        cdf_b2["ml_prob"] = score_ml_probs(cdf_b2, b2_chart_meta, "chart_pattern", "chart_bias")
+        cdf_base = pd.DataFrame(chart_cands)
+        cdf_base["ml_b2"] = score_ml_probs(cdf_base, b2_chart_meta, "chart_pattern", "chart_bias")
+        cdf_base["ml_a1"] = score_ml_probs(cdf_base, a1_chart_meta, "chart_pattern", "chart_bias")
+        cdf_base["dual_ml"] = (cdf_base["ml_b2"] >= 0.52) & (cdf_base["ml_a1"] >= 0.52)
+        cdf_base["res_tag"] = [
+            format_resonance_tag(
+                bool(r.is_golden), bool(r.is_trap), bool(r.is_cross_5d),
+                bool(r.dual_ml), str(r.recent_short_5d), int(r.n_short_3d)
+            )
+            for r in cdf_base.itertuples(index=False)
+        ]
+
+        cdf_b2 = cdf_base.copy()
+        cdf_b2["ml_prob"] = cdf_b2["ml_b2"]
         cdf_b2["rank_score"] = cdf_b2["ml_prob"] + 0.15 * cdf_b2["ma_regime"].isin(["neutral_ma", "bear_ma"]).astype(int)
         cdf_b2["stock_alloc"] = stock_slot_usd
         core_df = cdf_b2.sort_values("rank_score", ascending=False).head(8).reset_index(drop=True)
 
-    # --- 2. 30% Option Satellite (Model A1: 31-Stock ML + SPY Green Light + Plan B+C Smart Switch) ---
-    opt_df = pd.DataFrame()
-    if chart_cands:
-        cdf_a1 = pd.DataFrame(chart_cands)
-        cdf_a1["ml_prob"] = score_ml_probs(cdf_a1, a1_chart_meta, "chart_pattern", "chart_bias")
-        cdf_a1["rank_score"] = cdf_a1["ml_prob"] + 0.15 * cdf_a1["ma_regime"].isin(["neutral_ma", "bear_ma"]).astype(int)
+        # --- 2. 30% Option Satellite (Model A1 + Trap Filter + Golden Tie-Break + Plan B+C Smart Switch) ---
+        cdf_a1 = cdf_base[~cdf_base["is_trap"]].copy()
+        if cdf_a1.empty:
+            cdf_a1 = cdf_base.copy()
+        cdf_a1["ml_prob"] = cdf_a1["ml_a1"]
+        cdf_a1["rank_score"] = (
+            cdf_a1["ml_prob"]
+            + 0.15 * cdf_a1["ma_regime"].isin(["neutral_ma", "bear_ma"]).astype(int)
+            + 0.05 * cdf_a1["is_golden"].astype(float)
+        )
         cdf_a1 = cdf_a1.sort_values("rank_score", ascending=False).reset_index(drop=True)
 
         T0 = args.dte / 365.0
@@ -637,6 +721,7 @@ def main() -> None:
             "Pattern": core_df["chart_pattern"],
             "MA": core_df["ma_regime"],
             "ML(B2)": (core_df["ml_prob"] * 100).round(1).astype(str) + "%",
+            "Resonance": core_df["res_tag"],
             "Close": core_df["close"].round(2),
             "Close_SL": core_df["sl_px"].round(2),
             "Risk%": (-core_df["risk_pct"]).round(1).astype(str) + "%",
@@ -649,7 +734,7 @@ def main() -> None:
         lines.append("No liquid bullish chart setups today.")
 
     lines.append("")
-    lines.append(f"--- [2] 30% OPTION SATELLITE (Model A1: 31-Stock ML | ONLY OPEN ON GREEN GATE! Current: {gate_info['status']}) ---")
+    lines.append(f"--- [2] 30% OPTION SATELLITE (Model A1 + Golden/Trap Filter | ONLY OPEN ON GREEN GATE! Current: {gate_info['status']}) ---")
     opt_records = []
     if not opt_df.empty:
         t_opt = pd.DataFrame({
@@ -658,6 +743,7 @@ def main() -> None:
             "Pattern": opt_df["chart_pattern"],
             "MA": opt_df["ma_regime"],
             "ML(A1)": (opt_df["ml_prob"] * 100).round(1).astype(str) + "%",
+            "Resonance": opt_df["res_tag"],
             "Close": opt_df["close"].round(2),
             "Close_SL": opt_df["sl_px"].round(2),
             "Plan_B+C_Order": opt_df["opt_action"],
@@ -671,11 +757,19 @@ def main() -> None:
     # --- 3. Short-Term Long Filler Picks (Top 5) ---
     short_records = []
     lines.append("")
-    lines.append("--- [3] SHORT-TERM LONG FILLERS (Top 5 | Only if Core/Option Slots Idle & Gate GREEN) ---")
+    lines.append("--- [3] SHORT-TERM LONG FILLERS (Top 5 | Multi-Short +2S/+3S Prioritized | Only if Slots Idle) ---")
     if short_cands:
         sdf = pd.DataFrame(short_cands)
         sdf["ml_prob"] = score_ml_probs(sdf, a1_short_meta, "short_pattern", "short_bias")
-        sdf = sdf[sdf["ml_prob"] >= 0.48].sort_values("ml_prob", ascending=False).head(5).reset_index(drop=True)
+        sdf["res_tag"] = [
+            " ".join(
+                ([f"+{int(r.n_short_3d)}S"] if int(r.n_short_3d) >= 2 else [])
+                + ([f"+CHART({r.chart_today})"] if str(r.chart_today) != "none" else [])
+            ) or "-"
+            for r in sdf.itertuples(index=False)
+        ]
+        sdf["sort_score"] = sdf["ml_prob"] + 0.05 * (sdf["n_short_3d"] >= 2).astype(float)
+        sdf = sdf[sdf["ml_prob"] >= 0.48].sort_values("sort_score", ascending=False).head(5).reset_index(drop=True)
         if not sdf.empty:
             t_sh = pd.DataFrame({
                 "Rank": np.arange(1, len(sdf) + 1),
@@ -683,6 +777,7 @@ def main() -> None:
                 "Short_Pattern": sdf["short_pattern"],
                 "MA": sdf["ma_regime"],
                 "ML_WinP": (sdf["ml_prob"] * 100).round(1).astype(str) + "%",
+                "Resonance": sdf["res_tag"],
                 "Close": sdf["close"].round(2),
                 "Close_SL": sdf["sl_px"].round(2),
                 "Risk%": (-sdf["risk_pct"]).round(1).astype(str) + "%",

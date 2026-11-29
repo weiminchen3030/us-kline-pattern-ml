@@ -10,31 +10,31 @@
  QQQ: USD 650.99 (1d +2.69%, 20d -9.0%) | MA: bear_ma | Chart(15d): none | Short(5d): hammer (11-23)
 
 --- [1] 70% STOCK CORE (Model B2: 500-Stock ML | Always Active | Trail 2.5x ATR, 40d Stag) ---
- Rank Ticker                    Pattern         MA ML(B2)  Close  Close_SL  Risk%  +1.5R_Trail  Slot_USD
-    1    CCL          ascending_channel neutral_ma  61.7%  28.15     26.14  -7.1%        31.16     700.0
-    2   QCOM              double_bottom neutral_ma  58.2% 179.27    152.38 -15.0%       219.61     700.0
-    3    RCL          ascending_channel neutral_ma  57.8% 315.35    291.47  -7.6%       351.17     700.0
-    4    BEN inverse_head_and_shoulders neutral_ma  57.2%  34.18     30.59 -10.5%        39.56     700.0
-    5   NXPI              double_bottom neutral_ma  56.9% 253.19    222.90 -12.0%       298.62     700.0
-    6    VTR             cup_and_handle neutral_ma  56.5%  88.59     85.05  -4.0%        93.91     700.0
-    7    IVZ              triple_bottom    bear_ma  56.2%  28.99     25.96 -10.5%        33.54     700.0
-    8    LUV              double_bottom neutral_ma  55.8%  47.21     40.13 -15.0%        57.83     700.0
+ Rank Ticker                    Pattern         MA ML(B2)          Resonance  Close  Close_SL  Risk%  +1.5R_Trail  Slot_USD
+    1    CCL          ascending_channel neutral_ma  61.7% +CROSS(MStar) +2ML  28.15     26.14  -7.1%        31.16     700.0
+    2   QCOM              double_bottom neutral_ma  58.2% +CROSS(MStar) +2ML 179.27    152.38 -15.0%       219.61     700.0
+    3    RCL          ascending_channel neutral_ma  57.8%  +CROSS(Eng+) +2ML 315.35    291.47  -7.6%       351.17     700.0
+    4    BEN inverse_head_and_shoulders neutral_ma  57.2%               +2ML  34.18     30.59 -10.5%        39.56     700.0
+    5   NXPI              double_bottom neutral_ma  56.9%  +CROSS(Prc+) +2ML 253.19    222.90 -12.0%       298.62     700.0
+    6    VTR             cup_and_handle neutral_ma  56.5%  +CROSS(Har+) +2ML  88.59     85.05  -4.0%        93.91     700.0
+    7    IVZ              triple_bottom    bear_ma  56.2%  +CROSS(Eng+) +2ML  28.99     25.96 -10.5%        33.54     700.0
+    8    LUV              double_bottom neutral_ma  55.8%   +CROSS(3WS) +2ML  47.21     40.13 -15.0%        57.83     700.0
 
---- [2] 30% OPTION SATELLITE (Model A1: 31-Stock ML | ONLY OPEN ON GREEN GATE! Current: RED) ---
- Rank Ticker           Pattern         MA ML(A1)  Close  Close_SL          Plan_B+C_Order  Est_1c_USD
-    1    CCL ascending_channel neutral_ma  67.3%  28.15     26.14        BUY 2x 27C (60d)         358
-    2    CMG   rounding_bottom neutral_ma  66.4%  37.32     31.72        BUY 2x 36C (60d)         345
-    3   WYNN   rounding_bottom neutral_ma  66.1%  89.39     75.98 SPREAD 1x 85/107C (60d)         782
-    4    WEC ascending_channel neutral_ma  65.3% 119.08    113.68     BUY 1x 117.5C (60d)         498
-    5   CSGP     double_bottom neutral_ma  65.3%  34.92     29.68        BUY 1x 33C (60d)         486
-    6   EVRG ascending_channel neutral_ma  63.1%  87.64     84.13        BUY 2x 86C (60d)         347
+--- [2] 30% OPTION SATELLITE (Model A1 + Golden/Trap Filter | ONLY OPEN ON GREEN GATE! Current: RED) ---
+ Rank Ticker           Pattern         MA ML(A1)          Resonance  Close  Close_SL          Plan_B+C_Order  Est_1c_USD
+    1    CCL ascending_channel neutral_ma  67.3% +CROSS(MStar) +2ML  28.15     26.14        BUY 2x 27C (60d)         358
+    2    CMG   rounding_bottom neutral_ma  66.4%               +2ML  37.32     31.72        BUY 2x 36C (60d)         345
+    3   WYNN   rounding_bottom neutral_ma  66.1%                  -  89.39     75.98 SPREAD 1x 85/107C (60d)         782
+    4    WEC ascending_channel neutral_ma  65.3%                  - 119.08    113.68     BUY 1x 117.5C (60d)         498
+    5   CSGP     double_bottom neutral_ma  65.3%        +CROSS(3WS)  34.92     29.68        BUY 1x 33C (60d)         486
+    6   EVRG ascending_channel neutral_ma  63.1%       +CROSS(Eng+)  87.64     84.13        BUY 2x 86C (60d)         347
 
---- [3] SHORT-TERM LONG FILLERS (Top 5 | Only if Core/Option Slots Idle & Gate GREEN) ---
- Rank Ticker        Short_Pattern         MA ML_WinP  Close  Close_SL Risk%  +1.0R
-    1   HOOD               hammer    bear_ma   57.9%  67.92     62.49 -8.0%  73.35
-    2   AMAT               hammer    bear_ma   56.4% 322.04    296.28 -8.0% 347.80
-    3   CHTR three_white_soldiers neutral_ma   55.7% 153.87    141.56 -8.0% 166.18
-    4   LRCX               hammer    bear_ma   55.1% 192.69    177.27 -8.0% 208.11
-    5   MCHP               hammer    bear_ma   54.5%  60.37     55.54 -8.0%  65.20
+--- [3] SHORT-TERM LONG FILLERS (Top 5 | Multi-Short +2S/+3S Prioritized | Only if Slots Idle) ---
+ Rank Ticker        Short_Pattern         MA ML_WinP                   Resonance  Close  Close_SL Risk%  +1.0R
+    1   CHTR three_white_soldiers neutral_ma   55.7% +2S +CHART(rounding_bottom) 153.87    141.56 -8.0% 166.18
+    2   MCHP               hammer    bear_ma   54.5%                         +2S  60.37     55.54 -8.0%  65.20
+    3   HOOD               hammer    bear_ma   57.9%                           -  67.92     62.49 -8.0%  73.35
+    4   AMAT               hammer    bear_ma   56.4%                           - 322.04    296.28 -8.0% 347.80
+    5   LRCX               hammer    bear_ma   55.1%                           - 192.69    177.27 -8.0% 208.11
 
 Monthly Reminder: On the 1st trading day of each month, rebalance back to 70% Stock Core / 30% Option Satellite.
