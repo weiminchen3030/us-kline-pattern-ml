@@ -245,9 +245,92 @@ def analyze_index_setup(symbol: str, df: pd.DataFrame, spy_ref: pd.DataFrame) ->
     }
 
 
+SHORT_ABBR = {
+    "hammer": "Ham",
+    "inverted_hammer": "InvH",
+    "shooting_star": "Star",
+    "hanging_man": "Hang",
+    "doji": "Doji",
+    "bullish_marubozu": "Maru",
+    "bullish_engulfing": "Eng+",
+    "bearish_engulfing": "Eng-",
+    "bullish_harami": "Har+",
+    "bearish_harami": "Har-",
+    "piercing_line": "Prc+",
+    "dark_cloud_cover": "Dark-",
+    "tweezer_bottom": "Twz+",
+    "tweezer_top": "Twz-",
+    "morning_star": "MStar",
+    "evening_star": "EStar",
+    "three_white_soldiers": "3WS",
+    "three_black_crows": "3BC",
+}
+
+
+def draw_short_term_markers(ax, raw_full: pd.DataFrame, spy_ref: pd.DataFrame, ext_len: int, lookback_bars: int = 30) -> None:
+    """Plot green ▲ (bullish) and red ▼ (bearish) short-term candlestick markers on the right `lookback_bars`."""
+    feat = add_base_features(raw_full, spy_df=spy_ref)
+    s_df = detect_short_term_patterns(feat).iloc[-ext_len:]
+    start_x = max(0, len(s_df) - lookback_bars)
+    sub = s_df.iloc[start_x:]
+
+    h_arr = s_df["High"].to_numpy(dtype=float)
+    l_arr = s_df["Low"].to_numpy(dtype=float)
+    y_span = max(float(np.nanmax(h_arr) - np.nanmin(l_arr)), 1e-6)
+    pad = 0.025 * y_span
+
+    bull_pts, bear_pts = [], []
+    for k in range(len(sub)):
+        pat = str(sub["short_pattern"].iloc[k])
+        bias = int(sub["short_bias"].iloc[k])
+        if pat == "none" or bias == 0:
+            continue
+        xi = start_x + k
+        if bias > 0:
+            bull_pts.append((xi, float(l_arr[xi]) - pad, SHORT_ABBR.get(pat, pat[:4])))
+        else:
+            bear_pts.append((xi, float(h_arr[xi]) + pad, SHORT_ABBR.get(pat, pat[:4])))
+
+    if bull_pts:
+        ax.scatter([p[0] for p in bull_pts], [p[1] for p in bull_pts], marker="^", color="#00c853", edgecolor="#1b5e20", s=34, lw=0.6, zorder=7)
+        # Label up to 3 most recent bullish signals (spaced by >= 4 bars to avoid overlap)
+        labeled_x: list[int] = []
+        for xi, yi, lbl in reversed(bull_pts):
+            if len(labeled_x) >= 3:
+                break
+            if any(abs(xi - px) < 4 for px in labeled_x):
+                continue
+            ax.annotate(lbl, (xi, yi), textcoords="offset points", xytext=(0, -9), ha="center", va="top", fontsize=6.8, fontweight="bold", color="#1b5e20", zorder=8)
+            labeled_x.append(xi)
+
+    if bear_pts:
+        ax.scatter([p[0] for p in bear_pts], [p[1] for p in bear_pts], marker="v", color="#ff1744", edgecolor="#b71c1c", s=34, lw=0.6, zorder=7)
+        labeled_x = []
+        for xi, yi, lbl in reversed(bear_pts):
+            if len(labeled_x) >= 3:
+                break
+            if any(abs(xi - px) < 4 for px in labeled_x):
+                continue
+            ax.annotate(lbl, (xi, yi), textcoords="offset points", xytext=(0, 5), ha="center", va="bottom", fontsize=6.8, fontweight="bold", color="#b71c1c", zorder=8)
+            labeled_x.append(xi)
+
+
+def add_bot_figure_legend(fig) -> None:
+    """MA5/20/60/120 + Bull/Bear Ribbons + Short-Term ▲/▼ markers legend."""
+    from visualize_all_patterns import MA_SPECS
+    import matplotlib.patches as mpatches
+
+    handles = [plt.Line2D([0], [0], color=col, lw=lw + 0.6, label=name) for name, _, col, lw in MA_SPECS]
+    handles.append(mpatches.Patch(facecolor="#26a69a", edgecolor="none", alpha=0.28, label="Bull Ribbon"))
+    handles.append(mpatches.Patch(facecolor="#ef5350", edgecolor="none", alpha=0.28, label="Bear Ribbon"))
+    handles.append(plt.Line2D([0], [0], marker="^", color="w", markerfacecolor="#00c853", markeredgecolor="#1b5e20", markersize=7, label="Short Bull"))
+    handles.append(plt.Line2D([0], [0], marker="v", color="w", markerfacecolor="#ff1744", markeredgecolor="#b71c1c", markersize=7, label="Short Bear"))
+    fig.legend(handles=handles, loc="upper center", ncol=len(handles), frameon=True, fontsize=8.3, bbox_to_anchor=(0.5, 0.992))
+
+
 def plot_spy_qqq(spy_raw: pd.DataFrame, qqq_raw: pd.DataFrame, spy_info: dict, qqq_info: dict, gate_info: dict, out_path: Path) -> None:
-    """Plot side-by-side 100-day SPY & QQQ K-line charts with MA ribbons and active/recent chart overlay."""
-    fig, axes = plt.subplots(1, 2, figsize=(15.0, 5.2))
+    """Plot side-by-side 100-day SPY & QQQ K-line charts with MA ribbons, chart overlay, and short-term ▲/▼ signals."""
+    fig, axes = plt.subplots(1, 2, figsize=(15.0, 5.4))
     for ax, raw, info in [(axes[0], spy_raw, spy_info), (axes[1], qqq_raw, qqq_info)]:
         df_ma = add_ma_columns(raw)
         ext_df = df_ma.iloc[-(CHART_WINDOW + 40):]
@@ -259,6 +342,7 @@ def plot_spy_qqq(spy_raw: pd.DataFrame, qqq_raw: pd.DataFrame, spy_info: dict, q
             ax.axvline(x_off, color="#9e9e9e", ls=":", lw=1.0, alpha=0.8, zorder=4)
         if info["overlay_pattern"] != "none":
             _draw_chart_overlay(ax, info["overlay_pattern"], win_df, x_offset=x_off)
+        draw_short_term_markers(ax, raw, spy_raw, len(ext_df), lookback_bars=30)
 
         ax.set_title(
             f"{info['symbol']} (${info['close']:.2f}, 1d: {info['ret_1d_pct']:+.2f}%, 20d: {info['ret_20d_pct']:+.1f}%) [{info['ma_regime']}]\n"
@@ -274,8 +358,8 @@ def plot_spy_qqq(spy_raw: pd.DataFrame, qqq_raw: pd.DataFrame, spy_info: dict, q
         fontweight="bold",
         y=1.04,
     )
-    add_ma_figure_legend(fig)
-    plt.tight_layout(rect=[0, 0, 1, 0.94])
+    add_bot_figure_legend(fig)
+    plt.tight_layout(rect=[0, 0, 1, 0.935])
     plt.savefig(out_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -322,14 +406,14 @@ def check_spy_gate(spy_raw: pd.DataFrame) -> dict:
     }
 
 
-def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], title: str, out_path: Path, is_option: bool) -> None:
+def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], spy_ref: pd.DataFrame, title: str, out_path: Path, is_option: bool) -> None:
     if df_picks.empty:
         return
     sub = df_picks.head(6)
     n = len(sub)
     ncols = min(3, n)
     nrows = int(np.ceil(n / ncols))
-    fig, axes = plt.subplots(nrows, ncols, figsize=(6.8 * ncols, 4.5 * nrows))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(6.8 * ncols, 4.6 * nrows))
     axes = np.array(axes).reshape(-1)
 
     for ax, (_, r) in zip(axes, sub.iterrows()):
@@ -343,6 +427,7 @@ def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], 
         if x_off > 0:
             ax.axvline(x_off, color="#9e9e9e", ls=":", lw=1.0, alpha=0.8, zorder=4)
         _draw_chart_overlay(ax, r["chart_pattern"], win_df, x_offset=x_off)
+        draw_short_term_markers(ax, raw_store[tk], spy_ref, len(ext_df), lookback_bars=25)
 
         ax.axhline(float(r["sl_px"]), xmin=0.55, xmax=0.98, color="#d32f2f", ls="--", lw=1.5, zorder=6)
         ax.axhline(float(r["runner_1_5r"]), xmin=0.55, xmax=0.98, color="#2e7d32", ls="--", lw=1.5, zorder=6)
@@ -365,8 +450,8 @@ def plot_candidates(df_picks: pd.DataFrame, raw_store: dict[str, pd.DataFrame], 
         ax.axis("off")
 
     fig.suptitle(title, fontsize=12.5, fontweight="bold", y=1.03)
-    add_ma_figure_legend(fig)
-    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    add_bot_figure_legend(fig)
+    plt.tight_layout(rect=[0, 0, 1, 0.955])
     plt.savefig(out_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -583,6 +668,33 @@ def main() -> None:
     else:
         lines.append("No affordable liquid option setups today.")
 
+    # --- 3. Short-Term Long Filler Picks (Top 5) ---
+    short_records = []
+    lines.append("")
+    lines.append("--- [3] SHORT-TERM LONG FILLERS (Top 5 | Only if Core/Option Slots Idle & Gate GREEN) ---")
+    if short_cands:
+        sdf = pd.DataFrame(short_cands)
+        sdf["ml_prob"] = score_ml_probs(sdf, a1_short_meta, "short_pattern", "short_bias")
+        sdf = sdf[sdf["ml_prob"] >= 0.48].sort_values("ml_prob", ascending=False).head(5).reset_index(drop=True)
+        if not sdf.empty:
+            t_sh = pd.DataFrame({
+                "Rank": np.arange(1, len(sdf) + 1),
+                "Ticker": sdf["ticker"],
+                "Short_Pattern": sdf["short_pattern"],
+                "MA": sdf["ma_regime"],
+                "ML_WinP": (sdf["ml_prob"] * 100).round(1).astype(str) + "%",
+                "Close": sdf["close"].round(2),
+                "Close_SL": sdf["sl_px"].round(2),
+                "Risk%": (-sdf["risk_pct"]).round(1).astype(str) + "%",
+                "+1.0R": sdf["runner_1_0r"].round(2),
+            })
+            lines.append(t_sh.to_string(index=False))
+            short_records = t_sh.to_dict("records")
+        else:
+            lines.append("No short-term filler passed ML >= 48% today.")
+    else:
+        lines.append("No short-term bullish setups today.")
+
     lines.append("")
     lines.append("Monthly Reminder: On the 1st trading day of each month, rebalance back to 70% Stock Core / 30% Option Satellite.")
     summary_text = "\n".join(lines)
@@ -599,6 +711,7 @@ def main() -> None:
         "market_indices": {"SPY": spy_setup, "QQQ": qqq_setup},
         "core_stock_picks_b2": core_records,
         "option_satellite_picks_a1": opt_records,
+        "short_term_filler_picks": short_records,
     }
     (OUTPUTS_DIR / "latest_signal.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
@@ -606,14 +719,14 @@ def main() -> None:
         plot_spy_qqq(spy_raw, qqq_raw, spy_setup, qqq_setup, gate_info, OUTPUTS_DIR / "market_spy_qqq.png")
         if not core_df.empty:
             plot_candidates(
-                core_df, raw_store,
+                core_df, raw_store, spy_raw,
                 f"70% Stock Core (Model B2) Top Picks | {gate_info['as_of_date']} | Slot: USD {stock_slot_usd:,.0f}",
                 OUTPUTS_DIR / "top_core_stocks.png",
                 is_option=False,
             )
         if not opt_df.empty:
             plot_candidates(
-                opt_df, raw_store,
+                opt_df, raw_store, spy_raw,
                 f"30% Option Satellite (Model A1 | Gate: {gate_info['status']}) | {gate_info['as_of_date']} | Slot: USD {opt_slot_usd:,.0f}",
                 OUTPUTS_DIR / "top_option_picks.png",
                 is_option=True,

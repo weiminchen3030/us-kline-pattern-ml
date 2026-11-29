@@ -29,4 +29,12 @@
     5   CSGP     double_bottom neutral_ma  65.3%  34.92     29.68        BUY 1x 33C (60d)         486
     6   EVRG ascending_channel neutral_ma  63.1%  87.64     84.13        BUY 2x 86C (60d)         347
 
+--- [3] SHORT-TERM LONG FILLERS (Top 5 | Only if Core/Option Slots Idle & Gate GREEN) ---
+ Rank Ticker        Short_Pattern         MA ML_WinP  Close  Close_SL Risk%  +1.0R
+    1   HOOD               hammer    bear_ma   57.9%  67.92     62.49 -8.0%  73.35
+    2   AMAT               hammer    bear_ma   56.4% 322.04    296.28 -8.0% 347.80
+    3   CHTR three_white_soldiers neutral_ma   55.7% 153.87    141.56 -8.0% 166.18
+    4   LRCX               hammer    bear_ma   55.1% 192.69    177.27 -8.0% 208.11
+    5   MCHP               hammer    bear_ma   54.5%  60.37     55.54 -8.0%  65.20
+
 Monthly Reminder: On the 1st trading day of each month, rebalance back to 70% Stock Core / 30% Option Satellite.

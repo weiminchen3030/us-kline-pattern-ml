@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-29T00:05:40",
+  "generated_at": "2026-11-29T09:56:19",
   "capital_usd": 5000.0,
   "core_budget_usd": 3500.0,
   "option_budget_usd": 1500.0,
@@ -201,6 +201,63 @@
       "Close_SL": 84.13,
       "Plan_B+C_Order": "BUY 2x 86C (60d)",
       "Est_1c_USD": 347
+    }
+  ],
+  "short_term_filler_picks": [
+    {
+      "Rank": 1,
+      "Ticker": "HOOD",
+      "Short_Pattern": "hammer",
+      "MA": "bear_ma",
+      "ML_WinP": "57.9%",
+      "Close": 67.92,
+      "Close_SL": 62.49,
+      "Risk%": "-8.0%",
+      "+1.0R": 73.35
+    },
+    {
+      "Rank": 2,
+      "Ticker": "AMAT",
+      "Short_Pattern": "hammer",
+      "MA": "bear_ma",
+      "ML_WinP": "56.4%",
+      "Close": 322.04,
+      "Close_SL": 296.28,
+      "Risk%": "-8.0%",
+      "+1.0R": 347.8
+    },
+    {
+      "Rank": 3,
+      "Ticker": "CHTR",
+      "Short_Pattern": "three_white_soldiers",
+      "MA": "neutral_ma",
+      "ML_WinP": "55.7%",
+      "Close": 153.87,
+      "Close_SL": 141.56,
+      "Risk%": "-8.0%",
+      "+1.0R": 166.18
+    },
+    {
+      "Rank": 4,
+      "Ticker": "LRCX",
+      "Short_Pattern": "hammer",
+      "MA": "bear_ma",
+      "ML_WinP": "55.1%",
+      "Close": 192.69,
+      "Close_SL": 177.27,
+      "Risk%": "-8.0%",
+      "+1.0R": 208.11
+    },
+    {
+      "Rank": 5,
+      "Ticker": "MCHP",
+      "Short_Pattern": "hammer",
+      "MA": "bear_ma",
+      "ML_WinP": "54.5%",
+      "Close": 60.37,
+      "Close_SL": 55.54,
+      "Risk%": "-8.0%",
+      "+1.0R": 65.2
     }
   ]
 }
