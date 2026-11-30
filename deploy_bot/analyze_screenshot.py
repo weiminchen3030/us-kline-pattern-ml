@@ -99,8 +99,9 @@ def extract_ohlc_from_screenshot(
     is_wick = wick_bull | wick_bear
 
     # Portrait phone screenshot (e.g. TradingView mobile) vs Landscape desktop screenshot
+    # Skip top 13% on portrait phones (Android/iOS status bar + ticker title + green/red price change header)
     is_portrait = H_img > W_img * 1.15
-    y0_lim = int(H_img * (0.06 if is_portrait else 0.08))
+    y0_lim = int(H_img * (0.13 if is_portrait else 0.08))
     y1_lim = int(H_img * (0.68 if is_portrait else 0.88))
     x0_lim = int(W_img * 0.005)
     x1_lim = int(W_img * (0.84 if is_portrait else 0.89))
