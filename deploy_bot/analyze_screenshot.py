@@ -81,32 +81,44 @@ def extract_ohlc_from_screenshot(
     bg_patch = arr[int(H_img * 0.18) : int(H_img * 0.58), int(W_img * 0.15) : int(W_img * 0.72)]
     is_dark = float(np.median(bg_patch)) < 120.0
 
-    # Strict bright-candle mask (in Dark Mode, completely erases semi-transparent dark volume bars!)
+    # Strict hue-guarded bright-candle mask:
+    # - In Dark Mode: erases semi-transparent volume bars, orange/brown indicator boxes (g > b + 30),
+    #   pink/magenta labels (b > 0.55*r), and cyan/blue labels (b > g + 10)!
     if is_dark:
-        s_th, m_th = 75, 120
-        ws_th, wm_th = 32, 65   # softer threshold for 1px antialiased wicks
+        is_bull = (g > r + 35) & (g >= b - 10) & (sat >= 75) & (max_c >= 120)
+        is_bear = (r > g + 65) & (r > b + 55) & (g <= b + 30) & (b <= r * 0.55) & (sat >= 85) & (max_c >= 145)
+        wick_bull = (g > r + 15) & (g >= b - 10) & (sat >= 35) & (max_c >= 70)
+        wick_bear = (r > g + 25) & (r > b + 20) & (g <= b + 30) & (b <= r * 0.58) & (sat >= 40) & (max_c >= 80)
     else:
-        s_th, m_th = 28, 55
-        ws_th, wm_th = 20, 45
+        is_bull = (g > r + 18) & (g >= b - 8) & (sat >= 28) & (max_c >= 55)
+        is_bear = (r > g + 22) & (r > b + 18) & (g <= b + 40) & (sat >= 28) & (max_c >= 55)
+        wick_bull = (g > r + 12) & (g >= b - 10) & (sat >= 20) & (max_c >= 45)
+        wick_bear = (r > g + 14) & (r > b + 12) & (g <= b + 40) & (sat >= 20) & (max_c >= 45)
 
-    is_bull = (g > r + 18) & (g >= b - 8) & (sat >= s_th) & (max_c >= m_th)
-    is_bear = (r > g + 22) & (r > b + 18) & (sat >= s_th) & (max_c >= m_th)
     is_candle = is_bull | is_bear
-
-    wick_bull = (g > r + 12) & (g >= b - 10) & (sat >= ws_th) & (max_c >= wm_th)
-    wick_bear = (r > g + 14) & (r > b + 12) & (sat >= ws_th) & (max_c >= wm_th)
     is_wick = wick_bull | wick_bear
 
     # Portrait phone screenshot (e.g. TradingView mobile) vs Landscape desktop screenshot
     is_portrait = H_img > W_img * 1.15
     y0_lim = int(H_img * (0.06 if is_portrait else 0.08))
     y1_lim = int(H_img * (0.68 if is_portrait else 0.88))
-    x0_lim = int(W_img * 0.01)
-    x1_lim = int(W_img * (0.77 if is_portrait else 0.89))
+    x0_lim = int(W_img * 0.005)
+    x1_lim = int(W_img * (0.84 if is_portrait else 0.89))
 
     roi_mask = np.zeros_like(is_candle, dtype=bool)
     roi_mask[y0_lim:y1_lim, x0_lim:x1_lim] = True
     cand_roi = is_candle & roi_mask
+
+    # Mask out wide solid UI pill boxes on the right edge (e.g. Ask/Bid/Price pills >= 32px wide)
+    if is_portrait:
+        right_start = int(W_img * 0.72)
+        for yy in range(y0_lim, y1_lim):
+            row_r = cand_roi[yy, right_start:x1_lim]
+            if row_r.sum() >= 28:
+                cand_roi[yy, right_start:x1_lim] = False
+                is_bull[yy, right_start:x1_lim] = False
+                is_bear[yy, right_start:x1_lim] = False
+                is_candle[yy, right_start:x1_lim] = False
 
     # Separate main price pane from any lower sub-pane
     row_counts = cand_roi.sum(axis=1)
@@ -146,7 +158,7 @@ def extract_ohlc_from_screenshot(
     # For each X-column, split vertical bright pixels into contiguous segments and reject segments
     # separated by a dark gap below the candle path (bottom volume bars).
     col_counts = pane_any.sum(axis=0)
-    col_active = col_counts >= 2
+    col_active = col_counts >= (4 if is_dark else 2)
     x_runs = []
     in_run, rs = False, 0
     for x in range(len(col_active)):
@@ -356,26 +368,31 @@ def analyze_screenshot(
     short_today = str(s_df["short_pattern"].iloc[-1])
     short_bias_today = int(s_df["short_bias"].iloc[-1])
 
-    # Chart pattern on latest 60 bars (or all bars if screenshot has 25..59 bars, resampled cleanly!)
+    # Chart pattern on latest 60 bars (if screenshot has 25..59 bars, resample cleanly to 60 bars for geometric detector!)
+    def _to_60(arr: np.ndarray) -> np.ndarray:
+        if len(arr) == CHART_WINDOW:
+            return arr
+        return np.interp(np.linspace(0, len(arr) - 1, CHART_WINDOW), np.arange(len(arr)), arr)
+
     use_w = min(CHART_WINDOW, n_bars)
     c_feats, c_label, c_bias, chart_age = {}, "none", 0, 0
     if use_w >= 25:
         win = df.iloc[-use_w:]
         c_feats, c_label = extract_window_features_and_label(
-            win["High"].to_numpy(dtype=float),
-            win["Low"].to_numpy(dtype=float),
-            win["Close"].to_numpy(dtype=float),
-            win["Volume"].to_numpy(dtype=float),
+            _to_60(win["High"].to_numpy(dtype=float)),
+            _to_60(win["Low"].to_numpy(dtype=float)),
+            _to_60(win["Close"].to_numpy(dtype=float)),
+            _to_60(win["Volume"].to_numpy(dtype=float)),
         )
         c_bias = CHART_PATTERNS.get(c_label, {}).get("bias", 0) if c_label != "none" else 0
         if c_label == "none" and n_bars >= use_w + 5:
             for lag in range(1, 6):
                 w_lag = df.iloc[-(use_w + lag) : -lag]
                 f_l, l_l = extract_window_features_and_label(
-                    w_lag["High"].to_numpy(dtype=float),
-                    w_lag["Low"].to_numpy(dtype=float),
-                    w_lag["Close"].to_numpy(dtype=float),
-                    w_lag["Volume"].to_numpy(dtype=float),
+                    _to_60(w_lag["High"].to_numpy(dtype=float)),
+                    _to_60(w_lag["Low"].to_numpy(dtype=float)),
+                    _to_60(w_lag["Close"].to_numpy(dtype=float)),
+                    _to_60(w_lag["Volume"].to_numpy(dtype=float)),
                 )
                 if l_l != "none":
                     c_feats, c_label = f_l, l_l
