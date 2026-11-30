@@ -61,12 +61,15 @@ def extract_ohlc_from_screenshot(
     img_path: Path,
     y_max: float | None = None,
     y_min: float | None = None,
+    last_close_ref: float | None = None,
+    axis_top_y: int | None = None,
+    axis_bot_y: int | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Extract OHLC candlestick sequence directly from RGB pixels of a chart screenshot.
 
     Supports both dark-mode and light-mode TradingView / broker screenshots (green/teal bullish,
     red/orange bearish candles). Automatically locates the main candlestick plot area and
-    ignores top toolbars, right price axis, and bottom volume/indicator panes.
+    ignores phone status bars, ticker headers, right price axis/Ask/Bid pills, and volume panes.
     """
     img = Image.open(img_path).convert("RGB")
     arr = np.asarray(img, dtype=np.int16)
@@ -98,28 +101,29 @@ def extract_ohlc_from_screenshot(
     is_candle = is_bull | is_bear
     is_wick = wick_bull | wick_bear
 
-    # Portrait phone screenshot (e.g. TradingView mobile) vs Landscape desktop screenshot
-    # Skip top 13% on portrait phones (Android/iOS status bar + ticker title + green/red price change header)
+    # Portrait phone screenshot (e.g. TradingView mobile 1080x2340 or 523x1024) vs Landscape desktop
+    # Skip top 14% on portrait phones (OS status bar + ticker title + green/red price change text + v2 button)
     is_portrait = H_img > W_img * 1.15
-    y0_lim = int(H_img * (0.13 if is_portrait else 0.08))
+    y0_lim = int(H_img * (0.14 if is_portrait else 0.08))
     y1_lim = int(H_img * (0.68 if is_portrait else 0.88))
     x0_lim = int(W_img * 0.005)
-    x1_lim = int(W_img * (0.84 if is_portrait else 0.89))
+    x1_lim = int(W_img * (0.83 if is_portrait else 0.89))
 
     roi_mask = np.zeros_like(is_candle, dtype=bool)
     roi_mask[y0_lim:y1_lim, x0_lim:x1_lim] = True
     cand_roi = is_candle & roi_mask
 
-    # Mask out wide solid UI pill boxes on the right edge (e.g. Ask/Bid/Price pills >= 32px wide)
+    # Mask out wide solid UI pill boxes on the right edge (Ask/Bid/Price/最高價/最低價 pills, scale-invariant!)
     if is_portrait:
         right_start = int(W_img * 0.72)
+        pill_w_thresh = max(20, int(W_img * 0.045))
         for yy in range(y0_lim, y1_lim):
-            row_r = cand_roi[yy, right_start:x1_lim]
-            if row_r.sum() >= 28:
+            if cand_roi[yy, right_start:x1_lim].sum() >= pill_w_thresh:
                 cand_roi[yy, right_start:x1_lim] = False
                 is_bull[yy, right_start:x1_lim] = False
                 is_bear[yy, right_start:x1_lim] = False
                 is_candle[yy, right_start:x1_lim] = False
+                is_wick[yy, right_start:x1_lim] = False
 
     # Separate main price pane from any lower sub-pane
     row_counts = cand_roi.sum(axis=1)
@@ -144,11 +148,15 @@ def extract_ohlc_from_screenshot(
         y_top = max(y0_lim, best_seg[0] - 8)
         y_bot = min(y1_lim, best_seg[1] + 8)
 
-    # Expand y_top upward to capture any thin 1px top wicks (e.g. 415 -> 417)
-    wick_rows = is_wick[y0_lim : y_top + 1, x0_lim:x1_lim].any(axis=1)
-    if wick_rows.any():
-        first_w = int(np.where(wick_rows)[0][0])
-        y_top = y0_lim + first_w
+    # Expand y_top upward ONLY for thin vertical wicks (<= 4px wide per row; rejects horizontal header text!)
+    max_wick_row_px = max(4, int(W_img * 0.012))
+    for yy in range(y_top - 1, y0_lim - 1, -1):
+        row_w_cnt = int(is_wick[yy, x0_lim:x1_lim].sum())
+        if 1 <= row_w_cnt <= max_wick_row_px:
+            y_top = yy
+        elif row_w_cnt > max_wick_row_px:
+            # Hit horizontal text/banner -> stop immediately!
+            break
 
     pane_bull = is_bull[y_top : y_bot + 1, x0_lim:x1_lim]
     pane_bear = is_bear[y_top : y_bot + 1, x0_lim:x1_lim]
@@ -302,22 +310,51 @@ def extract_ohlc_from_screenshot(
     if len(df) < 15:
         raise ValueError(f"Only reconstructed {len(df)} valid candles from screenshot.")
 
-    # Map pixel Y to real price if --y-max and --y-min are provided, else normalized 100-based price scale
+    # Reject isolated floating outlier dots/text (e.g. >35% pane jump away from both neighbors)
+    if len(df) >= 5:
+        mids = 0.5 * (df["High"] + df["Low"])
+        med_span = max(float(df["High"].max() - df["Low"].min()), 1.0)
+        keep = np.ones(len(df), dtype=bool)
+        for k in range(1, len(df) - 1):
+            nb_mid = 0.5 * (mids.iloc[k - 1] + mids.iloc[k + 1])
+            if abs(mids.iloc[k] - nb_mid) > 0.35 * med_span and (df["High"].iloc[k] - df["Low"].iloc[k]) < 0.04 * med_span:
+                keep[k] = False
+        df = df[keep].reset_index(drop=True)
+
+    # Pixel-to-Price Calibration:
+    # Mode 1: Exact axis pixel rows (--axis-top-y & --axis-bot-y with --y-max & --y-min)
+    # Mode 2: Visible candle high/low (--y-max = 最高價, --y-min = 最低價)
+    # Mode 3: Optional --last-close fine-anchor so rightmost candle Close matches live price exactly!
     px_hi = float(df["High"].max())
     px_lo = float(df["Low"].min())
     px_span = max(px_hi - px_lo, 1.0)
     calibrated = (y_max is not None) and (y_min is not None) and (y_max > y_min)
 
-    if calibrated:
+    if calibrated and (axis_top_y is not None) and (axis_bot_y is not None) and (axis_bot_y > axis_top_y):
+        # Direct pixel-row calibration: y_inv = y_bot - y_img
+        inv_top = float(y_bot - axis_top_y)
+        inv_bot = float(y_bot - axis_bot_y)
+        inv_span = max(inv_top - inv_bot, 1.0)
+        for col in ("Open", "High", "Low", "Close"):
+            df[col] = y_min + (df[col] - inv_bot) / inv_span * (y_max - y_min)
+        px_lo, px_hi = inv_bot, inv_top
+    elif calibrated:
         for col in ("Open", "High", "Low", "Close"):
             df[col] = y_min + (df[col] - px_lo) / px_span * (y_max - y_min)
+        # Optional fine-anchor to live --last-close (eliminates any minor axis-vs-candle offset!)
+        if last_close_ref is not None and np.isfinite(last_close_ref):
+            shift = float(last_close_ref) - float(df["Close"].iloc[-1])
+            if abs(shift) <= 0.25 * (y_max - y_min):
+                for col in ("Open", "High", "Low", "Close"):
+                    df[col] = df[col] + shift
+                y_min = float(y_min) + shift
+                y_max = float(y_max) + shift
     else:
-        # Scale-invariant 100.0-anchored price coordinates (keeps realistic ~15% chart range for ATR/SL math)
         for col in ("Open", "High", "Low", "Close"):
             df[col] = 100.0 + (df[col] - px_lo) / px_span * 20.0
 
-    # Synthetic business-day index for feature pipeline compatibility
-    df.index = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=len(df))
+    # Clean integer bar index (do NOT fabricate daily calendar dates for intraday screenshots!)
+    df.index = pd.RangeIndex(start=0, stop=len(df), name="bar")
     meta = {
         "n_candles": len(df),
         "pane_bbox": [x0_lim, y_top, x1_lim, y_bot],
@@ -335,10 +372,20 @@ def analyze_screenshot(
     img_path: Path,
     y_max: float | None = None,
     y_min: float | None = None,
+    last_close_ref: float | None = None,
+    axis_top_y: int | None = None,
+    axis_bot_y: int | None = None,
     label: str = "SCREENSHOT",
     no_plot: bool = False,
 ) -> dict:
-    df, meta = extract_ohlc_from_screenshot(img_path, y_max=y_max, y_min=y_min)
+    df, meta = extract_ohlc_from_screenshot(
+        img_path,
+        y_max=y_max,
+        y_min=y_min,
+        last_close_ref=last_close_ref,
+        axis_top_y=axis_top_y,
+        axis_bot_y=axis_bot_y,
+    )
     n_bars = len(df)
     logger.info(f"Extracted {n_bars} candlesticks directly from {img_path.name} (calibrated={meta['calibrated']}).")
 
@@ -592,12 +639,24 @@ def analyze_screenshot(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Pure-Image K-Line Screenshot Analyzer (Zero Internet / Any Market)")
     parser.add_argument("image", type=Path, help="Path to TradingView / broker K-line screenshot (PNG/JPG)")
-    parser.add_argument("--y-max", type=float, default=None, help="Optional top price visible on the screenshot Y-axis")
-    parser.add_argument("--y-min", type=float, default=None, help="Optional bottom price visible on the screenshot Y-axis")
+    parser.add_argument("--y-max", type=float, default=None, help="Highest candle price (最高價) or top axis tick (with --axis-top-y)")
+    parser.add_argument("--y-min", type=float, default=None, help="Lowest candle price (最低價) or bottom axis tick (with --axis-bot-y)")
+    parser.add_argument("--last-close", type=float, default=None, help="Optional current/last candle close price for exact zero-offset anchor")
+    parser.add_argument("--axis-top-y", type=int, default=None, help="Optional pixel Y row of --y-max tick on the image")
+    parser.add_argument("--axis-bot-y", type=int, default=None, help="Optional pixel Y row of --y-min tick on the image")
     parser.add_argument("--label", type=str, default="SCREENSHOT", help="Optional title label (e.g. 'BTC 15m')")
     parser.add_argument("--no-plot", action="store_true", help="Skip saving diagnostic PNG")
     args = parser.parse_args()
-    analyze_screenshot(args.image, y_max=args.y_max, y_min=args.y_min, label=args.label, no_plot=args.no_plot)
+    analyze_screenshot(
+        args.image,
+        y_max=args.y_max,
+        y_min=args.y_min,
+        last_close_ref=args.last_close,
+        axis_top_y=args.axis_top_y,
+        axis_bot_y=args.axis_bot_y,
+        label=args.label,
+        no_plot=args.no_plot,
+    )
 
 
 if __name__ == "__main__":
