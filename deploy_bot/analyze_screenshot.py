@@ -77,28 +77,44 @@ def extract_ohlc_from_screenshot(
     min_c = np.minimum(np.minimum(r, g), b)
     sat = max_c - min_c
 
-    # Detect bullish (green/teal) and bearish (red/orange) candle pixels
-    is_bull = (g > r + 14) & (g >= b - 10) & (sat >= 22) & (max_c >= 45)
-    is_bear = (r > g + 18) & (r > b + 14) & (sat >= 24) & (max_c >= 50)
+    # Auto-detect Dark Mode vs Light Mode from central background median
+    bg_patch = arr[int(H_img * 0.18) : int(H_img * 0.58), int(W_img * 0.15) : int(W_img * 0.72)]
+    is_dark = float(np.median(bg_patch)) < 120.0
+
+    # Strict bright-candle mask (in Dark Mode, completely erases semi-transparent dark volume bars!)
+    if is_dark:
+        s_th, m_th = 75, 120
+        ws_th, wm_th = 32, 65   # softer threshold for 1px antialiased wicks
+    else:
+        s_th, m_th = 28, 55
+        ws_th, wm_th = 20, 45
+
+    is_bull = (g > r + 18) & (g >= b - 8) & (sat >= s_th) & (max_c >= m_th)
+    is_bear = (r > g + 22) & (r > b + 18) & (sat >= s_th) & (max_c >= m_th)
     is_candle = is_bull | is_bear
 
-    # Mask out typical phone/TradingView UI margins (top 8%, bottom 10%, right 11% price axis)
-    y0_lim, y1_lim = int(H_img * 0.08), int(H_img * 0.90)
-    x0_lim, x1_lim = int(W_img * 0.02), int(W_img * 0.89)
+    wick_bull = (g > r + 12) & (g >= b - 10) & (sat >= ws_th) & (max_c >= wm_th)
+    wick_bear = (r > g + 14) & (r > b + 12) & (sat >= ws_th) & (max_c >= wm_th)
+    is_wick = wick_bull | wick_bear
+
+    # Portrait phone screenshot (e.g. TradingView mobile) vs Landscape desktop screenshot
+    is_portrait = H_img > W_img * 1.15
+    y0_lim = int(H_img * (0.06 if is_portrait else 0.08))
+    y1_lim = int(H_img * (0.68 if is_portrait else 0.88))
+    x0_lim = int(W_img * 0.01)
+    x1_lim = int(W_img * (0.77 if is_portrait else 0.89))
+
     roi_mask = np.zeros_like(is_candle, dtype=bool)
     roi_mask[y0_lim:y1_lim, x0_lim:x1_lim] = True
     cand_roi = is_candle & roi_mask
 
-    # Separate main price pane from bottom volume/RSI sub-pane by finding horizontal gap in row density
+    # Separate main price pane from any lower sub-pane
     row_counts = cand_roi.sum(axis=1)
-    # Find largest contiguous vertical band of candle pixels in upper 80% of ROI
     row_active = row_counts >= max(3, int(W_img * 0.004))
     y_top, y_bot = y0_lim, y1_lim
-    # Find contiguous segments of active rows
     segments = []
     in_seg, seg_start = False, 0
-    gap_tol = max(12, int(H_img * 0.025))
-    # Close tiny vertical gaps (e.g. price gaps between candles)
+    gap_tol = max(14, int(H_img * 0.03))
     closed_rows = binary_closing(row_active, structure=np.ones(gap_tol))
     for y in range(y0_lim, y1_lim):
         if closed_rows[y] and not in_seg:
@@ -111,15 +127,24 @@ def extract_ohlc_from_screenshot(
         segments.append((seg_start, y1_lim - 1, int(row_counts[seg_start:y1_lim].sum())))
 
     if segments:
-        # Pick the tallest/richest segment (main K-line pane, not thin volume bars at bottom)
         best_seg = max(segments, key=lambda s: (s[1] - s[0]) * np.sqrt(max(s[2], 1)))
-        y_top, y_bot = best_seg[0], best_seg[1]
+        y_top = max(y0_lim, best_seg[0] - 8)
+        y_bot = min(y1_lim, best_seg[1] + 8)
+
+    # Expand y_top upward to capture any thin 1px top wicks (e.g. 415 -> 417)
+    wick_rows = is_wick[y0_lim : y_top + 1, x0_lim:x1_lim].any(axis=1)
+    if wick_rows.any():
+        first_w = int(np.where(wick_rows)[0][0])
+        y_top = y0_lim + first_w
 
     pane_bull = is_bull[y_top : y_bot + 1, x0_lim:x1_lim]
     pane_bear = is_bear[y_top : y_bot + 1, x0_lim:x1_lim]
     pane_any = pane_bull | pane_bear
+    pane_wick = is_wick[y_top : y_bot + 1, x0_lim:x1_lim]
 
-    # Segment individual candlesticks along X-axis
+    # Detect bottom volume-bar zone: in TradingView, volume bars sit flat at the bottom of the pane.
+    # For each X-column, split vertical bright pixels into contiguous segments and reject segments
+    # separated by a dark gap below the candle path (bottom volume bars).
     col_counts = pane_any.sum(axis=0)
     col_active = col_counts >= 2
     x_runs = []
@@ -134,21 +159,18 @@ def extract_ohlc_from_screenshot(
     if in_run:
         x_runs.append((rs, len(col_active) - 1))
 
-    # Filter out noise runs (too wide = legend/banner; keep candle-width clusters)
     if not x_runs:
         raise ValueError("Could not detect any green/red candlesticks in the screenshot.")
     widths = np.array([e - s + 1 for s, e in x_runs])
     med_w = float(np.median(widths))
-    max_valid_w = max(med_w * 3.2, 18.0)
+    max_valid_w = max(med_w * 2.8, 16.0)
 
-    # Split overly wide merged runs (if 2 candles touch horizontally) or skip banners
     clean_runs = []
     for s, e in x_runs:
         w = e - s + 1
         if w <= max_valid_w:
             clean_runs.append((s, e))
         elif w <= med_w * 6.0 and med_w >= 2.0:
-            # Split touching candles evenly by median pitch
             n_sub = max(2, int(round(w / max(med_w, 2.0))))
             edges = np.linspace(s, e + 1, n_sub + 1, dtype=int)
             for k in range(n_sub):
@@ -158,31 +180,93 @@ def extract_ohlc_from_screenshot(
     if len(clean_runs) < 15:
         raise ValueError(f"Only detected {len(clean_runs)} candles in screenshot (need at least 15).")
 
-    # Extract pixel OHLC for each segmented candle
+    # Extract pixel OHLC for each segmented candle (selecting ONLY the true candle body segment, never bottom volume bars!)
     raw_candles = []
+    pane_h = pane_any.shape[0]
+    prev_mid_y: float | None = None
+
     for s, e in clean_runs:
         sub_any = pane_any[:, s : e + 1]
         sub_bull = pane_bull[:, s : e + 1]
         sub_bear = pane_bear[:, s : e + 1]
-        ys = np.where(sub_any.any(axis=1))[0]
-        if len(ys) < 2:
-            continue
-        hi_y = int(ys[0])
-        lo_y = int(ys[-1])
 
-        # Body = rows where horizontal fill >= 55% of candle width (excludes thin 1-2px wicks)
         row_w = sub_any.sum(axis=1)
         max_rw = int(row_w.max())
+        if max_rw < 1:
+            continue
         body_thresh = max(2, int(np.ceil(0.55 * max_rw))) if max_rw >= 3 else 1
-        body_ys = np.where(row_w >= body_thresh)[0]
-        if len(body_ys) >= 1:
-            b_top, b_bot = int(body_ys[0]), int(body_ys[-1])
-        else:
-            mid_y = (hi_y + lo_y) // 2
-            b_top, b_bot = mid_y, mid_y
+        body_mask = row_w >= body_thresh
 
-        n_b = int(sub_bull.sum())
-        n_r = int(sub_bear.sum())
+        # Split body_mask into contiguous vertical segments (separates floating candle from bottom volume bar!)
+        b_segs = []
+        in_b, bs = False, 0
+        for yy in range(pane_h):
+            if body_mask[yy] and not in_b:
+                bs = yy
+                in_b = True
+            elif not body_mask[yy] and in_b:
+                b_segs.append((bs, yy - 1))
+                in_b = False
+        if in_b:
+            b_segs.append((bs, pane_h - 1))
+        if not b_segs:
+            continue
+
+        # Merge segments separated by <= 4px (e.g. gridline crossing a candle body)
+        merged_segs = [b_segs[0]]
+        for seg in b_segs[1:]:
+            if seg[0] - merged_segs[-1][1] <= 4:
+                merged_segs[-1] = (merged_segs[-1][0], seg[1])
+            else:
+                merged_segs.append(seg)
+
+        # If multiple vertical segments exist (candle + bottom volume bar):
+        # reject any segment touching the bottom 6% of the pane when another segment exists above it!
+        if len(merged_segs) > 1:
+            non_vol = [sg for sg in merged_segs if sg[1] < int(pane_h * 0.92)]
+            if non_vol:
+                merged_segs = non_vol
+            # Pick segment closest to previous candle's vertical center (price continuity!)
+            if prev_mid_y is not None and len(merged_segs) > 1:
+                chosen = min(merged_segs, key=lambda sg: abs(0.5 * (sg[0] + sg[1]) - prev_mid_y))
+            else:
+                chosen = merged_segs[0]  # topmost segment = price candle, not bottom volume bar
+        else:
+            chosen = merged_segs[0]
+            # If the ONLY segment is glued to the very bottom 5% AND far below previous candle, skip volume-only bar!
+            if prev_mid_y is not None and chosen[1] >= int(pane_h * 0.94) and (chosen[0] - prev_mid_y) > pane_h * 0.22:
+                continue
+
+        b_top, b_bot = chosen
+        prev_mid_y = 0.5 * (b_top + b_bot)
+
+        # Trace connected wick upward & downward from body center (stops at 3px gap so volume bars never attach!)
+        cx = (s + e) // 2
+        wx0, wx1 = max(0, cx - 1), min(pane_wick.shape[1], cx + 2)
+        wick_col = pane_wick[:, wx0:wx1].any(axis=1) | sub_any.any(axis=1)
+        hi_y = b_top
+        gap = 0
+        for yy in range(b_top - 1, -1, -1):
+            if wick_col[yy]:
+                hi_y = yy
+                gap = 0
+            else:
+                gap += 1
+                if gap > 3:
+                    break
+        lo_y = b_bot
+        gap = 0
+        for yy in range(b_bot + 1, pane_h):
+            if wick_col[yy]:
+                lo_y = yy
+                gap = 0
+            else:
+                gap += 1
+                if gap > 3:
+                    break
+
+        n_b = int(sub_bull[b_top : b_bot + 1, :].sum())
+        n_r = int(sub_bear[b_top : b_bot + 1, :].sum())
         bullish = n_b >= n_r
 
         # Invert Y so higher on screen = higher price
@@ -327,12 +411,24 @@ def analyze_screenshot(
         if short_bias_today == 1 and n_short_3d >= 2:
             res_tag = f"+{n_short_3d}S"
 
-    # Pure K-line BUY / SELL / WAIT verdict + exact structural SL / TP1 / TP2
+    # Pure K-line BUY / SELL / WAIT verdict + scale-adaptive structural SL / TP1 / TP2 (works on 1m..1d!)
     low_arr = df["Low"].to_numpy(dtype=float)
     high_arr = df["High"].to_numpy(dtype=float)
     last_idx = n_bars - 1
     direction = "WAIT"
     verdict = "WAIT (No Clear K-Line Pattern)"
+
+    def _adaptive_long_sl(lookback: int) -> float:
+        sw_lo = float(np.nanmin(low_arr[max(0, last_idx - lookback + 1) : last_idx + 1]))
+        raw_sl = sw_lo - 0.3 * atr14
+        dist = float(np.clip(last_close - raw_sl, 0.8 * atr14, 3.5 * atr14))
+        return max(0.01, last_close - dist)
+
+    def _adaptive_short_sl(lookback: int) -> float:
+        sw_hi = float(np.nanmax(high_arr[max(0, last_idx - lookback + 1) : last_idx + 1]))
+        raw_sl = sw_hi + 0.3 * atr14
+        dist = float(np.clip(raw_sl - last_close, 0.8 * atr14, 3.5 * atr14))
+        return last_close + dist
 
     if c_bias == 1:
         is_trap = (c_label, recent_short_bull) in TRAP_CS_PAIRS
@@ -342,41 +438,39 @@ def analyze_screenshot(
         else:
             direction = "BUY"
             verdict = f"STRONG BUY ({res_tag})" if ("GOLDEN" in res_tag or "+CROSS" in res_tag) else f"BUY ({c_label})"
-        sl_px = compute_structural_sl(c_label, "chart_long", last_close, atr14, low_arr, last_idx)
-        risk_r = max(last_close - sl_px, atr14)
+        sl_px = _adaptive_long_sl(15)
+        risk_r = max(last_close - sl_px, 0.8 * atr14)
         tp1_px = last_close + 1.5 * risk_r
         tp2_px = last_close + 2.5 * risk_r
         risk_pct = (last_close - sl_px) / last_close * 100.0
     elif c_bias == -1:
         direction = "SELL"
         verdict = f"STRONG SELL ({c_label} + {recent_short_bear})" if recent_short_bear != "none" else f"SELL ({c_label})"
-        swing_hi = float(np.nanmax(high_arr[max(0, last_idx - 18) : last_idx + 1]))
-        sl_px = swing_hi + 0.3 * atr14
-        risk_r = max(sl_px - last_close, atr14)
+        sl_px = _adaptive_short_sl(15)
+        risk_r = max(sl_px - last_close, 0.8 * atr14)
         tp1_px = max(0.01, last_close - 1.5 * risk_r)
         tp2_px = max(0.01, last_close - 2.5 * risk_r)
         risk_pct = (sl_px - last_close) / last_close * 100.0
     elif short_bias_today == 1:
         direction = "BUY"
         verdict = f"SHORT-TERM BUY ({short_today})"
-        sl_px = compute_structural_sl(short_today, "short_long", last_close, atr14, low_arr, last_idx)
-        risk_r = max(last_close - sl_px, atr14)
+        sl_px = _adaptive_long_sl(4)
+        risk_r = max(last_close - sl_px, 0.8 * atr14)
         tp1_px = last_close + 1.5 * risk_r
         tp2_px = last_close + 2.5 * risk_r
         risk_pct = (last_close - sl_px) / last_close * 100.0
     elif short_bias_today == -1:
         direction = "SELL"
         verdict = f"SHORT-TERM SELL ({short_today})"
-        swing_hi = float(np.nanmax(high_arr[max(0, last_idx - 5) : last_idx + 1]))
-        sl_px = swing_hi + 0.3 * atr14
-        risk_r = max(sl_px - last_close, atr14)
+        sl_px = _adaptive_short_sl(4)
+        risk_r = max(sl_px - last_close, 0.8 * atr14)
         tp1_px = max(0.01, last_close - 1.5 * risk_r)
         tp2_px = max(0.01, last_close - 2.5 * risk_r)
         risk_pct = (sl_px - last_close) / last_close * 100.0
     else:
-        sl_px = last_close - 2.0 * atr14
-        tp1_px = last_close + 2.0 * atr14
-        tp2_px = last_close + 3.5 * atr14
+        sl_px = last_close - 1.5 * atr14
+        tp1_px = last_close + 1.5 * atr14
+        tp2_px = last_close + 2.5 * atr14
         risk_pct = (last_close - sl_px) / last_close * 100.0
 
     # Save 2-panel verification plot: Left = Original Screenshot + SL/TP lines; Right = Reconstructed K-line + Pattern Overlay
