@@ -23,6 +23,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 import os
@@ -209,8 +210,56 @@ def fetch_batch_3m_bars(tickers: list[str], mode: str = "preopen") -> dict[str, 
     return store
 
 
+def _fetch_alpaca_most_active_options(top_stocks: int = 60, min_opt_vol: int = 10_000) -> list[tuple[str, int]]:
+    """Query Alpaca stock most-actives + concurrent option snapshots to find today's highest option-volume tickers."""
+    creds = _load_alpaca_creds()
+    if creds is None:
+        return []
+    t0 = time.perf_counter()
+    headers = {"APCA-API-KEY-ID": creds[0], "APCA-API-SECRET-KEY": creds[1]}
+    try:
+        req = urllib.request.Request(
+            f"https://data.alpaca.markets/v1beta1/screener/stocks/most-actives?by=trades&top={top_stocks}",
+            headers=headers,
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            actives = json.loads(resp.read().decode("utf-8")).get("most_actives") or []
+        syms = [x["symbol"] for x in actives if x.get("symbol", "").isalpha() and len(x["symbol"]) <= 5]
+        if not syms:
+            return []
+
+        def _opt_vol(sym: str) -> tuple[str, int]:
+            try:
+                r = urllib.request.Request(
+                    f"https://data.alpaca.markets/v1beta1/options/snapshots/{sym}?limit=1000&feed=indicative",
+                    headers=headers,
+                )
+                with urllib.request.urlopen(r, timeout=10) as resp2:
+                    snaps = json.loads(resp2.read().decode("utf-8")).get("snapshots") or {}
+                vol = sum(int((v.get("dailyBar") or {}).get("v", 0) or 0) for v in snaps.values())
+                return sym, vol
+            except Exception:
+                return sym, 0
+
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            ranked = list(ex.map(_opt_vol, syms))
+        hot = sorted([(s, v) for s, v in ranked if v >= min_opt_vol], key=lambda x: x[1], reverse=True)
+        existing = set(SCAN_TICKERS)
+        added = [f"{s}({v // 1000}k)" for s, v in hot if s not in existing]
+        logger.info(
+            f"[Alpaca Options] Ranked {len(hot)} active option tickers (vol>={min_opt_vol:,}) in "
+            f"{time.perf_counter() - t0:.2f}s; +{len(added)} new hot tickers: {', '.join(added[:12])}"
+        )
+        return hot
+    except Exception as exc:
+        logger.warning(f"Alpaca most-active options fetch skipped ({exc}).")
+        return []
+
+
 def run_scan(mode: str, top_plots: int = 3, no_plot: bool = False) -> dict:
-    store = fetch_batch_3m_bars(SCAN_TICKERS, mode=mode)
+    hot_opts = _fetch_alpaca_most_active_options(top_stocks=60, min_opt_vol=10_000)
+    universe = list(dict.fromkeys(SCAN_TICKERS + [s for s, _ in hot_opts]))
+    store = fetch_batch_3m_bars(universe, mode=mode)
     if not store:
         raise RuntimeError("No valid 3m data retrieved.")
 
