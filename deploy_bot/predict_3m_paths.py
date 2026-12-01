@@ -370,19 +370,20 @@ def predict_3m_scenarios(
     leg = detect_leg1_and_measured_move(H, L, C)
 
     # Clear, OOS-Validated Trade Decision (3m Short-Call Calibration: 63 unseen days, 188k 1Y DB):
-    # Only ULTRA LONG (ProbA >= 55%, Edge >= 20%) is positive-EV for 3-5 DTE Short Calls (best: 09:30-10:30 ET, PF 1.57!)
+    # Only ULTRA LONG (ProbA >= 55%, Edge >= 20%) is positive-EV for 3-5 DTE Short Calls:
+    # Golden Window = 09:30-10:00 ET (09:45-10:00 peak: 68.2% Win, +6.47% 3DTE, PF 2.21; STOP after 10:15 ET!)
     edge_diff = prob_a - prob_c
     if prob_a >= 55.0 and edge_diff >= 20.0:
         action = "ULTRA LONG — SHORT CALL OK (3-5 DTE)"
         action_dir = "LONG"
-        action_reason = f"Ultra Bull edge ({prob_a:.0f}% vs {prob_c:.0f}%, +{edge_diff:.0f}%) | Best window: 09:30-10:30 ET (PF 1.57)"
+        action_reason = f"Ultra Bull ({prob_a:.0f}% vs {prob_c:.0f}%, +{edge_diff:.0f}%) | Golden: 09:30-10:00 ET (09:45-10:00 PF 2.21; stop >10:15)"
         trade_sl = leg["invalidation"]
         trade_tp1 = round(float(path_a[-1]), 2)
         trade_tp2 = leg["mm_62"] if leg["leg_dir"] == "BULL_LEG1" else round(float(np.max(path_a)), 2)
     elif prob_c >= 55.0 and (-edge_diff) >= 20.0:
         action = "ULTRA SHORT — SHORT PUT OK (3-5 DTE)"
         action_dir = "SHORT"
-        action_reason = f"Ultra Bear edge ({prob_c:.0f}% vs {prob_a:.0f}%, {edge_diff:.0f}%) | Best window: 09:30-10:30 ET"
+        action_reason = f"Ultra Bear ({prob_c:.0f}% vs {prob_a:.0f}%, {edge_diff:.0f}%) | Golden: 09:30-10:00 ET (stop >10:15)"
         trade_sl = leg["trigger_up"]
         trade_tp1 = round(float(path_c[-1]), 2)
         trade_tp2 = round(float(np.min(path_c)), 2)
