@@ -368,6 +368,34 @@ def predict_3m_scenarios(
     prob_c = round(float(bear_m.mean()) * 100.0, 1)
 
     leg = detect_leg1_and_measured_move(H, L, C)
+
+    # Clear, unambiguous Trade Decision: OPEN LONG / OPEN SHORT / WAIT
+    edge_diff = prob_a - prob_c
+    if prob_a >= 44.0 and edge_diff >= 12.0:
+        action = "OPEN LONG (CALL)"
+        action_dir = "LONG"
+        action_reason = f"Bullish edge dominates ({prob_a:.0f}% vs {prob_c:.0f}%)"
+        trade_sl = leg["invalidation"]
+        trade_tp1 = round(float(path_a[-1]), 2)
+        trade_tp2 = leg["mm_62"] if leg["leg_dir"] == "BULL_LEG1" else round(float(np.max(path_a)), 2)
+    elif prob_c >= 42.0 and (-edge_diff) >= 12.0:
+        action = "OPEN SHORT (PUT)"
+        action_dir = "SHORT"
+        action_reason = f"Bearish edge dominates ({prob_c:.0f}% vs {prob_a:.0f}%)"
+        trade_sl = leg["trigger_up"]
+        trade_tp1 = round(float(path_c[-1]), 2)
+        trade_tp2 = round(float(np.min(path_c)), 2)
+    else:
+        action = "WAIT (NO TRADE NOW)"
+        action_dir = "WAIT"
+        if prob_b >= 45.0:
+            action_reason = f"High chop/theta-burn risk ({prob_b:.0f}% sideways) -> wait for breakout or dip"
+        else:
+            action_reason = f"Balanced Bull ({prob_a:.0f}%) vs Bear ({prob_c:.0f}%) -> wait for trigger"
+        trade_sl = leg["invalidation"]
+        trade_tp1 = leg["trigger_up"]
+        trade_tp2 = round(float(path_a[-1]), 2)
+
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     # --- Plot Gorgeous Scenario Roadmap Chart ---
@@ -427,8 +455,8 @@ def predict_3m_scenarios(
 
     ax.set_xlim(-1, fx[-1] + 7.5)
     ax.set_title(
-        f"3m Scenario Roadmap: {label} @ {c_now:.2f} | Top-{top_k} Analogs (Avg Sim {float(np.mean(top_sims)):.3f}, {elapsed_ms:.0f}ms)\n"
-        f"Route A Bull: {prob_a:.0f}% ({path_a[-1]:.2f}) | Route B Pullback/Chop: {prob_b:.0f}% ({path_b[-1]:.2f}) | Route C Bear: {prob_c:.0f}% ({path_c[-1]:.2f})",
+        f"[{action}] {label} @ {c_now:.2f} | {action_reason} ({elapsed_ms:.0f}ms, Sim {float(np.mean(top_sims)):.3f})\n"
+        f"Route A Bull: {prob_a:.0f}% ({path_a[-1]:.2f}) | Route B Chop: {prob_b:.0f}% ({path_b[-1]:.2f}) | Route C Bear: {prob_c:.0f}% ({path_c[-1]:.2f})",
         fontsize=10.2, fontweight="bold",
     )
     ax.set_xlabel("3-Minute Bars (Left = Recent History | Right = Next 60 Minutes Forecast)")
@@ -444,6 +472,17 @@ def predict_3m_scenarios(
     res = {
         "label": label,
         "now_price": round(c_now, 2),
+        "action": action,
+        "direction": action_dir,
+        "reason": action_reason,
+        "trade_plan": {
+            "entry": round(c_now, 2),
+            "stop_loss": round(float(trade_sl), 2),
+            "target_1": round(float(trade_tp1), 2),
+            "target_2": round(float(trade_tp2), 2),
+            "long_trigger": leg["trigger_up"],
+            "short_trigger": leg["invalidation"],
+        },
         "compute_ms": round(elapsed_ms, 1),
         "analog_avg_sim": round(float(np.mean(top_sims)), 3),
         "leg1": leg,
@@ -454,16 +493,23 @@ def predict_3m_scenarios(
     }
 
     lines = [
-        "=" * 84,
-        f" 3m SCENARIO ROADMAP | {label} | Now: {c_now:.2f} | Match Time: {elapsed_ms:.1f} ms (Sim: {res['analog_avg_sim']})",
-        f" LEG 1 DETECTED: {leg['leg_dir']} | A={leg['px_a']:.2f} -> B={leg['px_b']:.2f} (Retrace {leg['retrace_pct']:.1f}%) | AB=CD: {leg['mm_62']:.2f} / {leg['mm_100']:.2f}",
-        "-" * 84,
-        f" [Route A - Bull 2nd Leg] ({prob_a:4.1f}%) -> Trigger > {leg['trigger_up']:.2f} | 60m Target: {path_a[-1]:.2f} (Peak {np.max(path_a):.2f})",
-        f" [Route B - Flag/Pullback]({prob_b:4.1f}%) -> Reload Zone: {leg['fib_382']:.2f} - {leg['fib_500']:.2f} | 60m End: {path_b[-1]:.2f}",
-        f" [Route C - Breakdown]    ({prob_c:4.1f}%) -> Invalidation < {leg['invalidation']:.2f} | Downside: {path_c[-1]:.2f}",
-        f" CHART: {out_img}",
-        "=" * 84,
+        "=" * 86,
+        f" DECISION : >>> {action} <<<  ({action_reason})",
+        f" ASSET    : {label} | Now: {c_now:.2f} | Match: {elapsed_ms:.1f} ms (Sim: {res['analog_avg_sim']})",
+        "-" * 86,
     ]
+    if action_dir in ("LONG", "SHORT"):
+        lines.append(f" ENTRY={c_now:.2f} | STOP_LOSS={trade_sl:.2f} | TP1={trade_tp1:.2f} | TP2={trade_tp2:.2f}")
+    else:
+        lines.append(f" WAIT PLAN: Long only if > {leg['trigger_up']:.2f} (or dip {leg['fib_382']:.2f}-{leg['fib_500']:.2f}) | Short if < {leg['invalidation']:.2f}")
+    lines.extend([
+        "-" * 86,
+        f" [Route A - Bull 2nd Leg] ({prob_a:4.1f}%) -> Trigger > {leg['trigger_up']:.2f} | 60m Target: {path_a[-1]:.2f}",
+        f" [Route B - Flag/Pullback]({prob_b:4.1f}%) -> Reload/Chop: {leg['fib_382']:.2f} - {leg['fib_500']:.2f} | 60m End: {path_b[-1]:.2f}",
+        f" [Route C - Breakdown]    ({prob_c:4.1f}%) -> Break < {leg['invalidation']:.2f} | Downside: {path_c[-1]:.2f}",
+        f" CHART: {out_img}",
+        "=" * 86,
+    ])
     print("\n".join(lines))
     (OUTPUTS_DIR / f"paths_{out_stem}.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
     return res
