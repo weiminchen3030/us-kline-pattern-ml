@@ -1,7 +1,7 @@
-"""Automated 47-Stock 3-Minute Intraday Scanner for Golden Trading Windows.
+"""Automated ~122-Stock 3-Minute Intraday Scanner (Full QQQ Nasdaq-100 + US Leaders).
 
-Uses our 1-Year 188,154-pattern Analog DB (`models/analog_3m_db.npz`, pure NumPy, ~0.4s scan!)
-across 47 ultra-liquid US leaders in two scheduled daily modes:
+Uses our 1-Year 188,154-pattern Analog DB (`models/analog_3m_db.npz`, pure NumPy, ~0.8s scan!)
+across ALL Nasdaq-100 (QQQ) constituents plus key non-QQQ US option leaders in scheduled daily modes:
 
   1. `--mode preopen`   (Schedule after close, e.g. 16:15 ET / 05:15 Taipei):
      Pre-screens tomorrow morning's `09:30-10:00 ET` Golden Window for BOTH
@@ -43,15 +43,27 @@ warnings.filterwarnings("ignore")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-# 47 ultra-liquid US day-trading leaders (tightest option spreads)
-SCAN_TICKERS = [
+# Full Nasdaq-100 (QQQ) constituents + SPY/IWM + key non-QQQ US option leaders (~122 tickers)
+SCAN_TICKERS = list(dict.fromkeys([
+    # Core Index ETFs
     "SPY", "QQQ", "IWM",
-    "NVDA", "TSLA", "AMD", "AAPL", "MSFT", "META", "AMZN", "GOOGL", "NFLX",
-    "AVGO", "MU", "INTC", "QCOM", "ARM", "SMCI", "PLTR", "COIN", "MSTR",
-    "HOOD", "SOFI", "MARA", "RIOT", "BABA", "NIO", "UBER", "SHOP", "PYPL",
+    # Full Nasdaq-100 (QQQ)
+    "AAPL", "MSFT", "NVDA", "AMZN", "META", "AVGO", "GOOGL", "GOOG", "TSLA", "COST",
+    "NFLX", "TMUS", "AMD", "LIN", "PEP", "CSCO", "ADBE", "QCOM", "TXN", "ISRG",
+    "AMGN", "INTU", "BKNG", "CMCSA", "HON", "AMAT", "VRTX", "PANW", "ADP", "MU",
+    "SBUX", "GILD", "ADI", "MELI", "LRCX", "KLAC", "SNPS", "CDNS", "CRWD", "MAR",
+    "PYPL", "MDLZ", "REGN", "CTAS", "CSX", "ORLY", "ASML", "NXPI", "MNST", "PCAR",
+    "CHTR", "ROP", "FTNT", "PAYX", "FANG", "AEP", "ROST", "FAST", "ODFL", "KDP",
+    "EXC", "BKR", "EA", "VRSK", "XEL", "DDOG", "IDXX", "GEHC", "CTSH", "CCEP",
+    "TEAM", "KHC", "DXCM", "ZS", "TTWO", "CSGP", "ON", "BIIB", "CDW", "GFS",
+    "MCHP", "MRVL", "MDB", "WBD", "ARM", "PLTR", "APP", "MSTR", "AXON", "DASH",
+    "ABNB", "PDD", "CEG", "TTD", "LULU", "WDAY", "AZN", "INTC", "SHOP", "SMCI",
+    "ADSK", "TRI", "ALNY", "INSM",
+    # High-volume non-QQQ US option leaders
+    "COIN", "HOOD", "SOFI", "MARA", "RIOT", "BABA", "NIO", "UBER", "TSM",
     "JPM", "BAC", "GS", "XOM", "CVX", "LLY", "UNH", "BA", "CAT", "DIS",
-    "COST", "WMT", "ORCL", "CRM", "SNOW", "CRWD", "APP",
-]
+    "WMT", "ORCL", "CRM", "SNOW",
+]))
 
 
 def _load_alpaca_creds() -> tuple[str, str] | None:
@@ -81,31 +93,33 @@ def _fetch_alpaca_3m_batch(tickers: list[str], mode: str) -> dict[str, tuple[np.
     feed = "iex" if mode in ("powerhour", "open_live") else "iex"
     headers = {"APCA-API-KEY-ID": creds[0], "APCA-API-SECRET-KEY": creds[1]}
     start_iso = (datetime.utcnow() - timedelta(days=5)).strftime("%Y-%m-%dT00:00:00Z")
-    params = {
-        "symbols": ",".join(tickers),
-        "timeframe": "3Min",
-        "start": start_iso,
-        "limit": "10000",
-        "adjustment": "split",
-        "feed": feed,
-    }
     raw_map: dict[str, list[dict]] = {t: [] for t in tickers}
-    page_token: str | None = None
     try:
-        while True:
-            p = dict(params)
-            if page_token:
-                p["page_token"] = page_token
-            url = f"https://data.alpaca.markets/v2/stocks/bars?{urllib.parse.urlencode(p)}"
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-            for sym, blist in (payload.get("bars") or {}).items():
-                if sym in raw_map and blist:
-                    raw_map[sym].extend(blist)
-            page_token = payload.get("next_page_token")
-            if not page_token:
-                break
+        for i in range(0, len(tickers), 40):
+            batch = tickers[i : i + 40]
+            base_params = {
+                "symbols": ",".join(batch),
+                "timeframe": "3Min",
+                "start": start_iso,
+                "limit": "10000",
+                "adjustment": "split",
+                "feed": feed,
+            }
+            page_token: str | None = None
+            while True:
+                p = dict(base_params)
+                if page_token:
+                    p["page_token"] = page_token
+                url = f"https://data.alpaca.markets/v2/stocks/bars?{urllib.parse.urlencode(p)}"
+                req = urllib.request.Request(url, headers=headers)
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                for sym, blist in (payload.get("bars") or {}).items():
+                    if sym in raw_map and blist:
+                        raw_map[sym].extend(blist)
+                page_token = payload.get("next_page_token")
+                if not page_token:
+                    break
     except Exception as exc:
         logger.warning(f"Alpaca live 3Min fetch failed ({exc}); falling back to yfinance...")
         return None
