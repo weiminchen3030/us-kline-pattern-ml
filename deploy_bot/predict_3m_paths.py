@@ -383,7 +383,7 @@ def predict_3m_scenarios(
     elif prob_c >= 55.0 and (-edge_diff) >= 20.0:
         action = "ULTRA SHORT — SHORT PUT OK (3-5 DTE)"
         action_dir = "SHORT"
-        action_reason = f"Ultra Bear ({prob_c:.0f}% vs {prob_a:.0f}%, {edge_diff:.0f}%) | Golden: 09:30-10:00 ET (stop >10:15)"
+        action_reason = f"Ultra Bear ({prob_c:.0f}% vs {prob_a:.0f}%, {edge_diff:.0f}%) | Golden: 09:30-10:00 (PF 1.30) & 15:00-15:45 ET (64% Win, PF 1.82)"
         trade_sl = leg["trigger_up"]
         trade_tp1 = round(float(path_c[-1]), 2)
         trade_tp2 = round(float(np.min(path_c)), 2)

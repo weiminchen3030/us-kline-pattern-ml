@@ -1,0 +1,281 @@
+"""Automated 47-Stock 3-Minute Intraday Scanner for Golden Trading Windows.
+
+Uses our 1-Year 188,154-pattern Analog DB (`models/analog_3m_db.npz`, pure NumPy, ~0.4s scan!)
+across 47 ultra-liquid US leaders in two scheduled daily modes:
+
+  1. `--mode preopen`   (Schedule after close, e.g. 16:15 ET / 05:15 Taipei):
+     Pre-screens tomorrow morning's `09:30-10:00 ET` Golden Window for BOTH
+     ULTRA LONG Short Calls (09:45-10:00 peak: 68.2% Win, PF 2.21) &
+     ULTRA SHORT Short Puts (09:45-10:00: 55.6% Win, PF 1.30).
+
+  2. `--mode powerhour` (Schedule at 14:55 ET / 03:55 Taipei):
+     Screens live intraday 3m bars right before the `15:00-15:45 ET` Power Hour
+     ULTRA SHORT Put breakdown window (64.3% Win, +2.18% 3DTE, PF 1.82; 0DTE +8.72%).
+
+  3. `--mode open_live` (Optional: run live at 09:45 ET):
+     Live scan during the exact `09:45-10:00 ET` peak window.
+
+Usage:
+    python scan_3m_windows.py --mode preopen
+    python scan_3m_windows.py --mode powerhour
+    python scan_3m_windows.py --mode open_live
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import time
+import warnings
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import yfinance as yf
+
+from predict_3m_paths import DB_PATH, OUTPUTS_DIR, detect_leg1_and_measured_move, predict_3m_scenarios
+
+warnings.filterwarnings("ignore")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger(__name__)
+
+# 47 ultra-liquid US day-trading leaders (tightest option spreads)
+SCAN_TICKERS = [
+    "SPY", "QQQ", "IWM",
+    "NVDA", "TSLA", "AMD", "AAPL", "MSFT", "META", "AMZN", "GOOGL", "NFLX",
+    "AVGO", "MU", "INTC", "QCOM", "ARM", "SMCI", "PLTR", "COIN", "MSTR",
+    "HOOD", "SOFI", "MARA", "RIOT", "BABA", "NIO", "UBER", "SHOP", "PYPL",
+    "JPM", "BAC", "GS", "XOM", "CVX", "LLY", "UNH", "BA", "CAT", "DIS",
+    "COST", "WMT", "ORCL", "CRM", "SNOW", "CRWD", "APP",
+]
+
+
+def fetch_batch_3m_bars(tickers: list[str]) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str]]:
+    """Batch download last 2 trading days of 1m bars via Yahoo Finance and resample to exact 3m RTH candles."""
+    t0 = time.perf_counter()
+    logger.info(f"Batch downloading live 1m -> 3m bars for {len(tickers)} US leaders...")
+    batch = yf.download(
+        tickers, period="2d", interval="1m",
+        auto_adjust=True, group_by="ticker", progress=False, threads=True,
+    )
+    if batch is None or batch.empty:
+        raise RuntimeError("Yahoo Finance returned empty batch for 1m data.")
+
+    lvl0 = set(batch.columns.get_level_values(0)) if isinstance(batch.columns, pd.MultiIndex) else set()
+    store: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str]] = {}
+
+    for tk in tickers:
+        try:
+            sub = batch[tk] if tk in lvl0 else None
+            if sub is None or sub.empty:
+                continue
+            sub = sub.rename(columns={c: str(c).strip().title() for c in sub.columns})
+            if not all(c in sub.columns for c in ["Open", "High", "Low", "Close"]):
+                continue
+            d = sub[["Open", "High", "Low", "Close"]].dropna().copy()
+            if d.empty:
+                continue
+            if d.index.tz is not None:
+                d.index = d.index.tz_convert("America/New_York").tz_localize(None)
+            else:
+                d.index = pd.to_datetime(d.index)
+            hhmm = d.index.hour * 60 + d.index.minute
+            d = d[(hhmm >= 9 * 60 + 30) & (hhmm < 16 * 60)]
+            if len(d) < 60:
+                continue
+            r3 = d.resample("3min", origin="start_day", offset="30min", label="left", closed="left").agg({
+                "Open": "first", "High": "max", "Low": "min", "Close": "last",
+            }).dropna()
+            r3 = r3[(r3["High"] >= r3["Low"]) & (r3["Close"] > 0) & (r3["Open"] > 0)]
+            if len(r3) >= 35:
+                r3 = r3.iloc[-65:]
+                as_of = r3.index[-1].strftime("%Y-%m-%d %H:%M ET")
+                store[tk] = (
+                    r3["Open"].to_numpy(dtype=float),
+                    r3["High"].to_numpy(dtype=float),
+                    r3["Low"].to_numpy(dtype=float),
+                    r3["Close"].to_numpy(dtype=float),
+                    as_of,
+                )
+        except Exception:
+            continue
+
+    logger.info(f"Fetched {len(store)}/{len(tickers)} tickers in {time.perf_counter() - t0:.1f}s.")
+    return store
+
+
+def run_scan(mode: str, top_plots: int = 3, no_plot: bool = False) -> dict:
+    store = fetch_batch_3m_bars(SCAN_TICKERS)
+    if not store:
+        raise RuntimeError("No valid 3m data retrieved.")
+
+    t_m = time.perf_counter()
+    db = np.load(DB_PATH)
+    X_db = db["X"].astype(np.float32)       # (188154, 30)
+    F_db = db["F"].astype(np.float32)       # (188154, 20)
+    lookback = int(db["lookback"])
+    top_k = 80
+
+    tks = sorted(store.keys())
+    q_list, valid_tks = [], []
+    for tk in tks:
+        O, H, L, C, _ = store[tk]
+        wc = C[-lookback:]
+        sd = float(np.std(wc))
+        if sd < 1e-7:
+            continue
+        zn = (wc - float(np.mean(wc))) / sd
+        nm = float(np.linalg.norm(zn))
+        if nm < 1e-7:
+            continue
+        q_list.append((zn / nm).astype(np.float32))
+        valid_tks.append(tk)
+
+    Q = np.vstack(q_list)                   # (N_tks, 30)
+    sims = Q @ X_db.T                       # Single fast BLAS multiply!
+    idx_top = np.argpartition(sims, -top_k, axis=1)[:, -top_k:]
+
+    rows = []
+    for k, tk in enumerate(valid_tks):
+        O, H, L, C, as_of = store[tk]
+        c_now = float(C[-1])
+        span = max(float(np.max(H[-lookback:]) - np.min(L[-lookback:])), 1e-6)
+        top_i = idx_top[k]
+        top_s = sims[k, top_i]
+        fut_paths = c_now + F_db[top_i] * span
+        end_rel = (fut_paths[:, -1] - c_now) / span
+
+        bull_m = end_rel > 0.15
+        bear_m = end_rel < -0.15
+        prob_a = float(bull_m.mean()) * 100.0
+        prob_c = float(bear_m.mean()) * 100.0
+        prob_b = 100.0 - prob_a - prob_c
+        edge_long = prob_a - prob_c
+        edge_short = prob_c - prob_a
+
+        target_bull = float(np.median(fut_paths[bull_m, -1])) if bull_m.sum() >= 3 else float(np.percentile(fut_paths[:, -1], 75))
+        target_bear = float(np.median(fut_paths[bear_m, -1])) if bear_m.sum() >= 3 else float(np.percentile(fut_paths[:, -1], 25))
+        leg = detect_leg1_and_measured_move(H, L, C)
+
+        tier = "WAIT"
+        if prob_a >= 55.0 and edge_long >= 20.0:
+            tier = "ULTRA_LONG"
+        elif prob_c >= 55.0 and edge_short >= 20.0:
+            tier = "ULTRA_SHORT"
+        elif prob_a >= 50.0 and edge_long >= 15.0:
+            tier = "STRONG_LONG"
+        elif prob_c >= 50.0 and edge_short >= 15.0:
+            tier = "STRONG_SHORT"
+
+        rows.append({
+            "Ticker": tk,
+            "AsOf": as_of,
+            "Price": round(c_now, 2),
+            "Tier": tier,
+            "ProbA_Bull%": round(prob_a, 1),
+            "ProbB_Chop%": round(prob_b, 1),
+            "ProbC_Bear%": round(prob_c, 1),
+            "Edge_L": round(edge_long, 1),
+            "Edge_S": round(edge_short, 1),
+            "AvgSim": round(float(np.mean(top_s)), 3),
+            "Bull_Trig": leg["trigger_up"],
+            "Bull_TP": round(target_bull, 2),
+            "Bear_Trig": leg["invalidation"],
+            "Bear_TP": round(target_bear, 2),
+        })
+
+    match_ms = (time.perf_counter() - t_m) * 1000.0
+    df_all = pd.DataFrame(rows)
+    sample_ts = df_all["AsOf"].iloc[0] if not df_all.empty else datetime.now().strftime("%Y-%m-%d %H:%M ET")
+
+    # Mode-specific ranking & report
+    lines = ["=" * 98]
+    if mode == "preopen":
+        lines.append(f" 3m PRE-OPEN WATCHLIST SCAN (For Tomorrow 09:30-10:00 ET Golden Window) | AsOf: {sample_ts}")
+        lines.append(f" Scanned {len(df_all)} US Leaders vs 188,154 1Y Analogs in {match_ms:.0f} ms | Peak: 09:45-10:00 ET (PF 2.21)")
+    elif mode == "powerhour":
+        lines.append(f" 3m POWER-HOUR PUT SCAN (For 15:00-15:45 ET Put Breakdown Window) | AsOf: {sample_ts}")
+        lines.append(f" Scanned {len(df_all)} US Leaders vs 188,154 1Y Analogs in {match_ms:.0f} ms | OOS: 64.3% Win, PF 1.82")
+    else:
+        lines.append(f" 3m LIVE OPEN-DRIVE SCAN (09:30-10:00 ET Live Window) | AsOf: {sample_ts}")
+        lines.append(f" Scanned {len(df_all)} US Leaders vs 188,154 1Y Analogs in {match_ms:.0f} ms")
+    lines.append("=" * 98)
+
+    long_picks, short_picks = pd.DataFrame(), pd.DataFrame()
+    plot_queue: list[tuple[str, str]] = []
+
+    if mode in ("preopen", "open_live"):
+        long_picks = df_all.sort_values(["ProbA_Bull%", "Edge_L"], ascending=False).head(8).reset_index(drop=True)
+        lines.append("")
+        lines.append("--- [A] TOP SHORT-CALL CANDIDATES (Target: ULTRA_LONG ProbA>=55% & Edge>=+20% | Use 3-5 DTE Call) ---")
+        lines.append(long_picks[["Ticker", "Tier", "Price", "ProbA_Bull%", "ProbC_Bear%", "Edge_L", "AvgSim", "Bull_Trig", "Bull_TP", "Bear_Trig"]].to_string(index=False))
+        for tk in long_picks.head(top_plots)["Ticker"].tolist():
+            plot_queue.append((tk, f"{mode}_LONG"))
+
+    short_picks = df_all.sort_values(["ProbC_Bear%", "Edge_S"], ascending=False).head(8).reset_index(drop=True)
+    lines.append("")
+    if mode == "powerhour":
+        lines.append("--- [B] TOP POWER-HOUR SHORT-PUT CANDIDATES (15:00-15:45 ET | Target: ULTRA_SHORT ProbC>=55% & Edge>=+20%) ---")
+    else:
+        lines.append("--- [B] TOP SHORT-PUT CANDIDATES (Target: ULTRA_SHORT ProbC>=55% & Edge>=+20% | Use 3-5 DTE Put) ---")
+    lines.append(short_picks[["Ticker", "Tier", "Price", "ProbC_Bear%", "ProbA_Bull%", "Edge_S", "AvgSim", "Bear_Trig", "Bear_TP", "Bull_Trig"]].to_string(index=False))
+
+    if mode == "powerhour":
+        for tk in short_picks.head(top_plots)["Ticker"].tolist():
+            plot_queue.append((tk, f"{mode}_SHORT"))
+    elif mode in ("preopen", "open_live"):
+        # Also plot top 2 Short candidates for pre-open watchlist
+        for tk in short_picks.head(2)["Ticker"].tolist():
+            if not any(t == tk for t, _ in plot_queue):
+                plot_queue.append((tk, f"{mode}_SHORT"))
+
+    lines.append("")
+    if mode == "powerhour":
+        lines.append("Rule: Execute ONLY ULTRA_SHORT (ProbC>=55%, Edge>=20%) during 15:00-15:45 ET (3-5 DTE Put; flat by 15:54 ET). Do NOT chase Calls in Power Hour.")
+    else:
+        lines.append("Rule: Execute ONLY ULTRA_LONG/ULTRA_SHORT (Prob>=55%, Edge>=20%) during 09:30-10:00 ET (Peak 09:45-10:00). STOP trading short options after 10:15 ET!")
+
+    summary_txt = "\n".join(lines)
+    print("\n" + summary_txt)
+
+    # Save TXT & JSON
+    txt_path = OUTPUTS_DIR / f"scan_3m_{mode}.txt"
+    json_path = OUTPUTS_DIR / f"scan_3m_{mode}.json"
+    txt_path.write_text(summary_txt, encoding="utf-8")
+
+    # Auto-generate scenario roadmap PNGs for Top candidates
+    generated_charts = []
+    if not no_plot:
+        for tk, tag in plot_queue:
+            O, H, L, C, as_of = store[tk]
+            out_stem = f"scan_{mode}_{tk}"
+            res_p = predict_3m_scenarios(O, H, L, C, label=f"{tk} 3m [{tag}] ({as_of})", out_stem=out_stem, calibrated=True)
+            generated_charts.append(res_p["output_chart"])
+
+    payload = {
+        "mode": mode,
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "as_of_et": sample_ts,
+        "tickers_scanned": len(df_all),
+        "match_ms": round(match_ms, 1),
+        "top_long_candidates": long_picks.to_dict("records") if not long_picks.empty else [],
+        "top_short_candidates": short_picks.to_dict("records") if not short_picks.empty else [],
+        "generated_charts": generated_charts,
+    }
+    json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    logger.info(f"Saved {mode} scan -> {txt_path} & {json_path} ({len(generated_charts)} charts)")
+    return payload
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Automated 47-Stock 3m Golden-Window Scanner (Pre-Open & Power-Hour)")
+    parser.add_argument("--mode", "-m", required=True, choices=["preopen", "powerhour", "open_live"], help="Scan window mode")
+    parser.add_argument("--top-plots", type=int, default=3, help="Number of top scenario roadmap charts to generate (default: 3)")
+    parser.add_argument("--no-plot", action="store_true", help="Skip generating PNG charts")
+    args = parser.parse_args()
+    run_scan(mode=args.mode, top_plots=args.top_plots, no_plot=args.no_plot)
+
+
+if __name__ == "__main__":
+    main()

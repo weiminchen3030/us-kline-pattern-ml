@@ -35,3 +35,34 @@ python run_daily_bot.py --capital 10000 --core-weight 0.85 --refresh
 - `top_core_stocks.png` — Top 6 Stock Core setups with structural SL, `+1.5R`, Resonance badges, and short-term `▲/▼` markers.
 - `top_option_picks.png` — Top 6 Strict CrossTF Call setups (for SPY GREEN Gate).
 - `top_put_spreads.png` — Top 6 Bear Put Spread setups (for SPY RED Gate).
+
+---
+
+## Intraday 3-Minute Golden-Window Tools (`analog_3m_db.npz`, 188,154 1-Year SIP Patterns)
+
+Validated on 63 completely unseen trading days (47 US leaders, exact intraday Theta + spread):
+
+| Golden Window (ET) | Direction | Validated Edge (3 DTE ATM, `Prob >= 55% & Edge >= 20%`) | Action |
+|---|---|---|---|
+| **`09:30 – 10:00 ET`** (Peak `09:45–10:00`) | **ULTRA LONG (Short Call)** | **68.2% Win, +6.47% avg, PF 2.21** (0DTE +9.06%) | Main intraday short-Call window |
+| **`09:30 – 10:00 ET`** | **ULTRA SHORT (Short Put)** | **55.6% Win, +1.34% avg, PF 1.30** | Secondary opening Put window |
+| **`10:15 – 15:00 ET`** | **DEAD ZONE** | Negative EV for both Calls & Puts (PF 0.35–0.82) | **NO SHORT OPTIONS** |
+| **`15:00 – 15:45 ET`** (Power Hour) | **ULTRA SHORT (Short Put)** | **64.3% Win, +2.18% avg, PF 1.82** (0DTE +8.72%) | Power-Hour Put breakdown window |
+
+### Automated Daily Schedule (ET / US Trading Days Mon–Fri)
+
+```bash
+# 1) 14:55 ET — Pre-Power-Hour Short Put Scanner (for 15:00-15:45 ET Put window)
+python scan_3m_windows.py --mode powerhour
+
+# 2) 16:15 ET (After Close) — Daily Swing Bot + Tomorrow Morning 09:30-10:00 ET Pre-Open Watchlist
+python run_daily_bot.py --capital 5000 --refresh
+python scan_3m_windows.py --mode preopen
+
+# 3) Optional 09:45 ET — Live Peak-Window Scan (09:45-10:00 ET)
+python scan_3m_windows.py --mode open_live
+
+# 4) Instant On-Demand Single Chart / Screenshot Roadmap
+python predict_3m_paths.py --ticker NVDA
+python predict_3m_paths.py outputs/input.png --y-max <HIGH> --y-min <LOW> --last-close <PRICE>
+```
