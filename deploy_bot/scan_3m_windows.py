@@ -25,9 +25,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import time
+import urllib.parse
+import urllib.request
 import warnings
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -51,10 +54,97 @@ SCAN_TICKERS = [
 ]
 
 
-def fetch_batch_3m_bars(tickers: list[str]) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str]]:
-    """Batch download last 2 trading days of 1m bars via Yahoo Finance and resample to exact 3m RTH candles."""
+def _load_alpaca_creds() -> tuple[str, str] | None:
+    """Read Alpaca API key/secret from env vars or local .env (deploy_bot/.env or repo root .env)."""
+    k, s = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
+    if k and s:
+        return k.strip(), s.strip()
+    bot_dir = Path(__file__).resolve().parent
+    for cand in (bot_dir / ".env", bot_dir.parent / ".env"):
+        if cand.exists():
+            env = dict(
+                line.strip().split("=", 1)
+                for line in cand.read_text(encoding="utf-8-sig").splitlines()
+                if "=" in line and not line.strip().startswith("#")
+            )
+            if env.get("ALPACA_API_KEY") and env.get("ALPACA_API_SECRET"):
+                return env["ALPACA_API_KEY"].strip(), env["ALPACA_API_SECRET"].strip()
+    return None
+
+
+def _fetch_alpaca_3m_batch(tickers: list[str], mode: str) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str]] | None:
+    creds = _load_alpaca_creds()
+    if creds is None:
+        return None
     t0 = time.perf_counter()
-    logger.info(f"Batch downloading live 1m -> 3m bars for {len(tickers)} US leaders...")
+    # Use IEX for 0-second delay live scans (powerhour/open_live); SIP for after-close preopen if >=15m past close
+    feed = "iex" if mode in ("powerhour", "open_live") else "iex"
+    headers = {"APCA-API-KEY-ID": creds[0], "APCA-API-SECRET-KEY": creds[1]}
+    start_iso = (datetime.utcnow() - timedelta(days=5)).strftime("%Y-%m-%dT00:00:00Z")
+    params = {
+        "symbols": ",".join(tickers),
+        "timeframe": "3Min",
+        "start": start_iso,
+        "limit": "10000",
+        "adjustment": "split",
+        "feed": feed,
+    }
+    raw_map: dict[str, list[dict]] = {t: [] for t in tickers}
+    page_token: str | None = None
+    try:
+        while True:
+            p = dict(params)
+            if page_token:
+                p["page_token"] = page_token
+            url = f"https://data.alpaca.markets/v2/stocks/bars?{urllib.parse.urlencode(p)}"
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            for sym, blist in (payload.get("bars") or {}).items():
+                if sym in raw_map and blist:
+                    raw_map[sym].extend(blist)
+            page_token = payload.get("next_page_token")
+            if not page_token:
+                break
+    except Exception as exc:
+        logger.warning(f"Alpaca live 3Min fetch failed ({exc}); falling back to yfinance...")
+        return None
+
+    store: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str]] = {}
+    for tk, blist in raw_map.items():
+        if not blist:
+            continue
+        df = pd.DataFrame(blist)
+        df["ts"] = pd.to_datetime(df["t"], utc=True).dt.tz_convert("America/New_York").dt.tz_localize(None)
+        df = df.rename(columns={"o": "Open", "h": "High", "l": "Low", "c": "Close"}).set_index("ts")[["Open", "High", "Low", "Close"]].sort_index()
+        df = df[~df.index.duplicated(keep="last")]
+        hhmm = df.index.hour * 60 + df.index.minute
+        df = df[(hhmm >= 9 * 60 + 30) & (hhmm < 16 * 60)]
+        df = df[(df["High"] >= df["Low"]) & (df["Close"] > 0) & (df["Open"] > 0)]
+        if len(df) >= 35:
+            df = df.iloc[-65:]
+            as_of = df.index[-1].strftime("%Y-%m-%d %H:%M ET")
+            store[tk] = (
+                df["Open"].to_numpy(dtype=float),
+                df["High"].to_numpy(dtype=float),
+                df["Low"].to_numpy(dtype=float),
+                df["Close"].to_numpy(dtype=float),
+                as_of,
+            )
+    if len(store) >= 20:
+        logger.info(f"[Alpaca {feed.upper()}] Fetched {len(store)}/{len(tickers)} native 3Min tickers in {time.perf_counter() - t0:.2f}s.")
+        return store
+    return None
+
+
+def fetch_batch_3m_bars(tickers: list[str], mode: str = "preopen") -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str]]:
+    """Prefer native Alpaca 3Min API when .env credentials exist; fallback cleanly to yfinance."""
+    alp_store = _fetch_alpaca_3m_batch(tickers, mode=mode)
+    if alp_store is not None:
+        return alp_store
+
+    t0 = time.perf_counter()
+    logger.info(f"[yfinance] Batch downloading live 1m -> 3m bars for {len(tickers)} US leaders...")
     batch = yf.download(
         tickers, period="2d", interval="1m",
         auto_adjust=True, group_by="ticker", progress=False, threads=True,
@@ -106,7 +196,7 @@ def fetch_batch_3m_bars(tickers: list[str]) -> dict[str, tuple[np.ndarray, np.nd
 
 
 def run_scan(mode: str, top_plots: int = 3, no_plot: bool = False) -> dict:
-    store = fetch_batch_3m_bars(SCAN_TICKERS)
+    store = fetch_batch_3m_bars(SCAN_TICKERS, mode=mode)
     if not store:
         raise RuntimeError("No valid 3m data retrieved.")
 
